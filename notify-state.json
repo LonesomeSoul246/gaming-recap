@@ -5,7 +5,7 @@
   "markofthedeep"
  ],
  "init": true,
- "last_day": "2026-12-02",
+ "last_day": "2026-12-03",
  "sale_seen": {
   "1062090": 30,
   "1215940": 20,
@@ -33,5 +33,7 @@
   "632360": 67,
   "753640": 50
  },
- "status": []
+ "status": [
+  "Steam: HTTP Error 429: Too Many Requests"
+ ]
 }
