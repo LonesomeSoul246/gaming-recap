@@ -1615,6 +1615,23 @@ function themePicker(){
 try { const t0 = JSON.parse(localStorage.getItem("gr_theme")||"null"); if (t0 && t0 !== "nacht") applyTheme(t0); } catch(e){}
 
 const edits = () => store.get("gr_edits", []);
+/* Fehler-Wächter: Fehler der App mitschreiben (PC: an den Server, Handy: mit dem nächsten Abgleich) */
+const WSEEN = new Set();
+function wReport(area, text, where){
+  try {
+    const k = `${area}|${text}|${where}`; if (WSEEN.has(k) || WSEEN.size > 30) return; WSEEN.add(k);
+    const e = {kind:"fehler", area, text:String(text||"").slice(0,300), where:String(where||"").slice(0,120), ts:Date.now()};
+    if (LOCAL) fetch("/api/clientlog", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(e)}).catch(()=>{});
+    else { const q = store.get("gr_werr", []); if (q.length < 40){ q.push(e); store.set("gr_werr", q); } }
+  } catch(_){}
+}
+window.addEventListener("error", ev => {
+  const t = ev.target;
+  if (t && t !== window && t.tagName){ const src = (t.getAttribute("src")||"").split("?")[0]; if (/pets\//.test(src)) wReport("Bild", "Eigenes Bild lädt nicht", src.slice(-80)); return; }
+  wReport("App", ev.message || "Fehler", `${location.hash || "#/"} ${String(ev.filename||"").split("/").pop()}:${ev.lineno||0}`);
+}, true);
+window.addEventListener("unhandledrejection", ev => { const r = ev.reason; if (r && /Failed to fetch|NetworkError|Load failed|abort/i.test(String(r.message||r))) return;
+  wReport("App", (r && (r.message || String(r))) || "Unbehandelter Fehler", location.hash || "#/"); });
 
 /* ================= Daten laden ================= */
 async function load(quiet){
@@ -5873,16 +5890,16 @@ $("#detail").addEventListener("click", e => { if (e.target.id==="detail") e.targ
 let flushing = false;
 async function flushEdits(){
   if (!CLOUD || flushing || !S.snap || !S.snap.gh) return;
-  const q = edits().filter(e=>!e.sent); if (!q.length) return;
+  const q = edits().filter(e=>!e.sent), werr = store.get("gr_werr", []); if (!q.length && !werr.length) return;
   flushing = true;
   try {
     const {repo, token, branch} = S.snap.gh, ts = Date.now();
-    const body = await encryptObj({edits:q}, pass());
+    const body = await encryptObj({edits:[...q, ...werr]}, pass());
     const name = `edits/${ts}-${Math.random().toString(36).slice(2,8)}.enc`;
     const r = await fetch(`https://api.github.com/repos/${repo}/contents/${name}`, {method:"PUT",
       headers:{"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"},
       body: JSON.stringify({message:"Änderung vom Handy", content:btoa(unescape(encodeURIComponent(body))), branch})});
-    if (r.ok){ const sent = new Set(q.map(e=>e.ts)); store.set("gr_edits", edits().map(e=>sent.has(e.ts)?{...e,sent:true}:e)); }
+    if (r.ok){ const sent = new Set(q.map(e=>e.ts)); store.set("gr_edits", edits().map(e=>sent.has(e.ts)?{...e,sent:true}:e)); store.set("gr_werr", store.get("gr_werr", []).slice(werr.length)); }
   } catch(e){ /* offline: später nochmal */ }
   finally { flushing = false; header(); }
 }
@@ -6226,6 +6243,7 @@ window.openSettings = async () => {
       <p class="help" style="margin-top:0">Kopie von Spielverlauf, Begleiter und Programm im Ordner <code>daten\sicherung</code>. Wird vor jedem Update automatisch angelegt. Zurückholen: <b>Zuruecksetzen.bat</b> im Ordner GamingRecap.</p>
       <div id="bkBox"><p class="help">Lade …</p></div>
       <button class="btn ghost small" type="button" onclick="makeBackup()">💾 Jetzt sichern</button></fieldset>
+    <fieldset data-tab="sys"><legend>🔍 Fehler-Wächter</legend><div id="wBox"><p class="help">Lade …</p></div></fieldset>
     <fieldset data-tab="sys"><legend>🔄 Updates</legend><div id="updBox"><p class="help">Lade …</p></div></fieldset>
     <fieldset data-tab="duo"><legend>💞 Wir zwei</legend>
       <p class="help">„Wir zwei“ verbindet zwei Gaming-Recap-Installationen: gemeinsame Spiele, wer mehr spielt, Koop-Ideen. Beide brauchen die Handy-App (GitHub) und denselben Partner-Code.</p>
@@ -6372,7 +6390,7 @@ window.openSettings = async () => {
     } catch(e){ alert("Speichern fehlgeschlagen: " + e.message); $("#saveBtn").disabled = false; }
   };
   if (!$("#settings").open) $("#settings").showModal();
-  pollDownloads(); loadUpdBox(); loadBackups();
+  pollDownloads(); loadUpdBox(); loadBackups(); loadWBox();
 };
 const FEAT_LIST = [["moment","☀️ Moment des Tages & Stimmungen"],["advent","🎄 Adventskalender"],["greetpet","💌 Grüße beim Begleiter"],["night","🌙 Licht aus & Guten Morgen"],
   ["news","✨ „Was ist neu“-Karte"],["moments","📝 Momente festhalten"],["chronik","📖 Unsere Geschichte"],["capsule","⏳ Zeitkapsel"],["wishes","🌳 Wunschbaum"],
@@ -6410,6 +6428,22 @@ window.setTab = k => {
   const sv = $("#settingsBody .savebar"); if (sv) sv.hidden = !k;
   const d = $("#settings"); if (d) d.scrollTop = 0;
 };
+async function loadWBox(){
+  const box = $("#wBox"); if (!box) return;
+  try {
+    const j = await (await fetch("/api/waechter", {cache:"no-store"})).json(), F = (j.funde||[]).filter(f=>!f.fixed && f.sev !== "info");
+    const col = {rot:"var(--bad,#ff6b6b)", gelb:"#f5c451", "grün":"var(--good,#3ddc97)"}[j.ampel] || "#aaa";
+    box.innerHTML = `<p class="help" style="margin-top:0">Prüft die App selbstständig auf Fehler (bei dir, bei ${esc(((S.data||{}).partner||{}).name||"deinem Partner")} und am Handy) und schreibt einen Bericht. Repariert nichts von allein.</p>
+      <div class="inl" style="gap:10px;align-items:center"><span style="width:14px;height:14px;border-radius:50%;background:${col};display:inline-block"></span>
+        <b>${j.ampel === "grün" ? "Alles in Ordnung" : F.length ? `${F.length} offene${F.length===1?"r":""} Punkt${F.length===1?"":"e"}` : "Noch nicht vollständig geprüft"}</b>
+        <span class="help">zuletzt geprüft: ${j.zuletzt_geprueft ? fdate(new Date(j.zuletzt_geprueft)) + ", " + new Date(j.zuletzt_geprueft).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}) : "noch nie"}</span></div>
+      ${F.length ? `<ul class="help" style="margin:8px 0 0;padding-left:18px">${F.slice(0,6).map(f=>`<li><b>${esc(f.area)}</b>: ${esc(f.text)}${(f.who||[]).length>1||((f.who||[])[0] && (f.who||[])[0] !== ((S.data||{}).me_name||"Marvin")) ? ` <i>(${esc((f.who||[]).join(", "))})</i>` : ""}</li>`).join("")}${F.length>6?`<li>… und ${F.length-6} weitere</li>`:""}</ul>` : ""}
+      <div class="inl" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn ghost small" type="button" onclick="post('/api/waechter/run',{}).then(loadWBox).then(()=>toast('Geprüft'))">Jetzt prüfen</button>
+        <button class="btn ghost small" type="button" onclick="copyWReport()">📋 Bericht für Claude kopieren</button></div>
+      <p class="help">Der Bericht liegt auch im Ordner <code>GamingRecap\\berichte</code>. Er enthält keine Keys und keine privaten Texte.</p>`;
+  } catch(e){ box.innerHTML = `<p class="help">Bericht nicht abrufbar.</p>`; }
+}
+window.copyWReport = async () => { try { const j = await (await fetch("/api/waechter")).json(); await navigator.clipboard.writeText(j.md); toast("Bericht kopiert – einfach in den Chat einfügen"); } catch(e){ toast("Kopieren ging nicht: " + e.message); } };
 async function loadUpdBox(){
   const box = $("#updBox"); if (!box) return;
   try {
