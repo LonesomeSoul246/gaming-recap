@@ -1181,6 +1181,7 @@ body::after{content:"";position:fixed;right:-15vw;bottom:-25vh;width:60vw;height
 .coll{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;margin:6px 0 10px}
 .ci{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:14px;background-color:#ffffff0a;border:2px solid transparent;text-align:center}
 .ci span{font-size:24px;line-height:1.1;min-height:26px}.ci small{font-size:10px;font-weight:700;color:var(--muted);line-height:1.2}
+.ci{position:relative}.ci .pnew{position:absolute;top:4px;right:4px;font-style:normal;font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 5px;border-radius:6px;background:var(--cyan);color:#06231A}
 .ci.on{border-color:var(--acc)}.ci.lock{cursor:default;opacity:.45}.ci.hab{height:70px;justify-content:flex-end;color:#fff}.ci.hab small{color:#fff;text-shadow:0 1px 4px #000}
 .nest{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
 .nst{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:10px;border-radius:16px;background:#ffffff08;border:2px solid transparent}.nst.on{border-color:var(--acc)}.nst.new{border-color:var(--cyan);border-style:dashed}
@@ -1650,7 +1651,8 @@ async function loadCloud(force){
   }
   const snap = S.snap, meta = {...(snap.meta||{})};
   let goals = snap.goals || {}; const kvs = {year_overrides: snap.year_overrides || {}, wrapped: snap.wrapped_archive || {}, notpc: snap.notpc || {}, snotes: snap.snotes || {}, covers: snap.covers || {}, paid: snap.paid || {}, notify: snap.notify || null, critic: snap.critic || {}, plans: snap.plans || [], plan_resp: snap.plan_resp || {},
-    advent: snap.advent || {}, wishes: snap.wishes || [], wish_done: snap.wish_done || {}, surprises: snap.surprises || [], capsule: snap.capsule || {}, pins: snap.pins || [], features: snap.features || {}};
+    advent: snap.advent || {}, wishes: snap.wishes || [], wish_done: snap.wish_done || {}, surprises: snap.surprises || [], capsule: snap.capsule || {}, pins: snap.pins || [], features: snap.features || {},
+    visits: snap.visits || [], dates: snap.dates || {}, fx: snap.fx || {}, seen_new: snap.seen_new || "", pairs: snap.pairs || {}, pet: snap.pet_raw || null};
   for (const e of edits()){
     if (e.kind === "kv"){ if (e.key === "goals") goals = e.value; else kvs[e.key] = e.value; continue; }
     const k = norm(e.key); meta[k] = {...(meta[k]||{}), ...pick(e,["status","rating","note","tier","hide"]), updated:new Date(e.ts).toISOString()};
@@ -1664,7 +1666,10 @@ async function loadCloud(force){
     trophies: snap.trophies || [], free_games: snap.free_games || [],
     pc: snap.pc || {}, ago: snap.ago || null, countdowns: snap.countdowns || [], plans: kvs.plans, plan_resp: kvs.plan_resp, last_night: snap.last_night || null,
     advent: kvs.advent, wishes: kvs.wishes, wish_done: kvs.wish_done, surprises: kvs.surprises, capsule: kvs.capsule, pins: kvs.pins, features: kvs.features,
+    visits: kvs.visits, dates: kvs.dates, fx: kvs.fx, seen_new: kvs.seen_new, pairs: kvs.pairs, pet_names: snap.pet_names || null,
     playing:[], can_edit:false, period: p ? p.info : {period:"all"}, period_minutes: p ? p.pm : null};
+  if (kvs.pet && kvs.pet !== snap.pet_raw){ S.data.pet_raw = kvs.pet; petOverlay(kvs.pet); }   // Begleiter-Änderung wartet noch auf den PC
+  localRewards(); partnerLive();
   S.pcache = {}; S.yearPM = undefined; S.yearInfo = undefined; syncTheme();
   applyEstimate(); buildGroups(); header(); route(); flushEdits(); setTimeout(saveYearArchive, 1500);
 }
@@ -2484,6 +2489,7 @@ function adventExtra(n){
 window.openAdvent = async (n, again) => {
   const A = adventState(), k = A.key(n), t = ADVENT[n], pa = S.data.partner, first = !A.opened[k], c = STORY.ch[n];
   if (first){ await saveKv("advent", {...(S.data.advent||{}), o:{...A.opened, [k]: Math.floor(Date.now()/1000)}}); sfx("door");
+    if (localRewards().length) S.pcache = {};
     if (t[0] === "j" && pa) ntfyPartner("🎄 Gemeinsames Türchen", `${S.data.me_name || "Dein Player 2"} hat das ${n}. Türchen geöffnet – jetzt du!`); }
   const fresh = (n < 24 && STORY.ch[n+1] && STORY.ch[n+1].alt && c.vote) ? voteBox(n) : "";
   $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button>
@@ -4491,14 +4497,33 @@ async function savePet(mut, msg){
   S.data.pet_raw = raw;
   if (msg) toast(msg);
   if (!CLOUD){ await load(true); return; }
+  petOverlay(raw, raw.act.length > before);
+  quietRoute();
+}
+// Handy: Begleiter-Änderungen sofort anzeigen, auch wenn der PC sie noch nicht übernommen hat
+function petOverlay(raw, switched){
   const P = S.data.pet = S.data.pet || {pets:[]};
-  P.hab = raw.hab || P.hab; if (raw.act.length > before) P.active = raw.act.slice(-1)[0][1];
-  P.eggs_ready = (P.eggs_ready||[]).filter(sp => !raw.pets.some(r=>r.sp===sp));
-  raw.pets.forEach(r=>{ let p = (P.pets||[]).find(x=>x.id===r.id);
+  P.hab = raw.hab || P.hab; if (switched) P.active = raw.act.slice(-1)[0][1];
+  P.eggs_ready = (P.eggs_ready||[]).filter(sp => !(raw.pets||[]).some(r=>r.sp===sp));
+  (raw.pets||[]).forEach(r=>{ let p = (P.pets||[]).find(x=>x.id===r.id);
     if (!p){ const I = PET_INFO[r.sp]; p = {id:r.id, sp:r.sp, species:I.name, stage:0, stage_name:"Ei", lvl:1, xp:0, xp_lv:0, xp_next:40, hatch:0, hatch_need:3, fav:I.fav, start:r.start}; (P.pets = P.pets||[]).push(p); }
     p.nick = r.nick || ""; p.acc = (raw.acc||{})[r.id] || null; p.acc2 = (raw.acc2||{})[r.id] || null; });
-  P.gifts_sent = raw.gifts || []; P.gift_ok = false;
-  quietRoute();
+  if (switched !== undefined){ P.gifts_sent = raw.gifts || []; P.gift_ok = false; }
+}
+/* Belohnungen nach festen Regeln sofort selbst gutschreiben (Adventskalender). Der PC rechnet dasselbe
+   und bestätigt beim nächsten Abgleich. Gleiche Tabelle wie ADVENT_REWARDS im Server (Test: unit_rules). */
+function localRewards(){
+  const P = S.data.pet; if (!P || !(P.pets||[]).length) return [];
+  const U = P.unlocked = P.unlocked || {acc:[], hab:["lichtung"], theme:[]}, o = (S.data.advent||{}).o || {}, T = todayIso(), out = [];
+  for (const k of Object.keys(o).sort()){
+    const n = +k.slice(8, 10), t = ADVENT[n]; if (!t || t[0] !== "r" || k > T) continue;
+    const list = U[t[1]] = U[t[1]] || [];
+    if (list.includes(t[2])) continue;
+    list.push(t[2]); out.push(t[2]);
+    (P.loot = P.loot || []).push({kind:t[1], val:t[2], why:`Adventskalender, ${n}. Türchen`, d:k, pending:1});
+  }
+  P.pending = [...new Set([...(P.pending||[]), ...out])];
+  return out;
 }
 const todayIso = () => new Date().toLocaleDateString("sv-SE");
 const nowIso = () => new Date().toISOString();
@@ -4711,7 +4736,9 @@ function renderPet(){
     <div class="secttl">Accessoires ${p.stage ? "" : "<span style='text-transform:none;letter-spacing:0'>(nach dem Schlüpfen)</span>"}</div>
     ${p.stage ? `<div class="accprev"><div id="accPrev">${petFig(p, {scale:1, nofest:1})}</div><small id="accPrevT">Fahr über ein Accessoire für eine Vorschau</small></div>` : ""}
     <div class="coll">${Object.entries(PET_ACC).map(([k,[n]])=>{ const has = (U.acc||[]).includes(k);
-      return `<button class="ci ${has?"":"lock"} ${p.acc===k||p.acc2===k?"on":""}" ${has && p.stage?`onclick="setPetAcc('${p.id}','${k}')" onmouseenter="accPreview('${k}')" onmouseleave="accPreview()" onfocus="accPreview('${k}')"`:""} title="${esc(n)}"><span class="${hasImg(`acc_${k}.webp`)&&has?"img":""}">${has?accIcon(k):"🔒"}</span><small>${esc(n)}</small></button>`; }).join("")}</div>
+      const pend = (P.pending||[]).includes(k);
+      return `<button class="ci ${has?"":"lock"} ${pend?"pend":""} ${p.acc===k||p.acc2===k?"on":""}" ${has && p.stage?`onclick="setPetAcc('${p.id}','${k}')" onmouseenter="accPreview('${k}')" onmouseleave="accPreview()" onfocus="accPreview('${k}')"`:""} title="${esc(n)}"><span class="${hasImg(`acc_${k}.webp`)&&has?"img":""}">${has?accIcon(k):"🔒"}</span><small>${esc(n)}</small>${pend?`<i class="pnew">neu</i>`:""}</button>`; }).join("")}</div>
+    ${(P.pending||[]).length ? `<p class="help">✨ Neu: ${(P.pending).map(a=>esc((PET_ACC[a]||PET_HAB[a]&&[PET_HAB[a]]||[a])[0])).join(", ")} – kannst du sofort anziehen. Wird beim nächsten PC-Abgleich fest gespeichert.</p>` : ""}
     <div class="secttl">Lebensraum</div>
     <div class="coll">${Object.entries(PET_HAB).map(([k,n])=>{ const has = (U.hab||[]).includes(k);
       return `<button class="ci hab hab-${k} ${has?"":"lock"} ${P.hab===k?"on":""}" ${habStyle(k)} ${has?`onclick="setPetHab('${k}')"`:""}><span>${has?"":"🔒"}</span><small>${esc(n)}</small></button>`; }).join("")}</div>
@@ -5828,7 +5855,9 @@ window.setHide = async (key, h) => { await saveMeta(key,{hide:h}); toast(h?"Ausg
 window.setTier = async (key, t, reopen=true) => { await saveMeta(key,{tier:t}); if (reopen && $("#detail").open) openGame(key); if (cur()==="spiele" && S.lib.view==="tier") renderLib(); };
 async function saveKv(key, value){
   const field = key === "goals" ? "goals" : key === "wrapped" ? "wrapped_archive" : key === "pet" ? "pet_raw" : key;
-  if (CLOUD){ const q = edits().filter(e=>!(e.kind==="kv" && e.key===key && !e.sent)); q.push({kind:"kv", key, value, ts:Date.now()}); store.set("gr_edits", q); S.data[field] = value; header(); flushEdits(); return; }
+  if (CLOUD){ const q = edits().filter(e=>!(e.kind==="kv" && e.key===key && !e.sent)); q.push({kind:"kv", key, value, ts:Date.now()}); store.set("gr_edits", q); S.data[field] = value; header(); flushEdits();
+    if (key === "advent" || key === "visits") pushLive();
+    return; }
   await post("/api/kv", {key, value}); S.data[field] = value;
 }
 window.setRating = async (key, n) => { const g = S.gmap.get(key); await saveMeta(key,{rating: g.meta.rating===n ? 0 : n}); openGame(key); };
@@ -5864,6 +5893,49 @@ window.sendNow = async () => {
   toast(left ? "Kein Netz – wird später gesendet" : "Gesendet – der PC übernimmt sie in ~2 Minuten");
   cloudMenu();
 };
+
+/* ================= Wir zwei ohne PC =================
+   Das Handy legt seinen Stand (Türchen, Antworten, Abstimmungen, Ausflüge) verschlüsselt mit dem
+   Partner-Code als partner_live.enc ins eigene Repo. Handy und PC des Partners lesen ihn mit.
+   Gleiche Zusammenführung wie merge_partner_live() im Server (Test: unit_live). */
+function partnerMerge(base, live){
+  if (!base || !live) return base;
+  const o = {...base}, u = (a, b) => [...new Set([...(a||[]), ...(b||[])])].sort().slice(-30);
+  o.advent = u(base.advent, live.advent); o.advent_ad = u(base.advent_ad, live.advent_ad);
+  const newer = (live.at||"") > (base.at||"");
+  for (const k of ["advent_a", "advent_v"]) o[k] = newer ? {...(base[k]||{}), ...(live[k]||{})} : {...(live[k]||{}), ...(base[k]||{})};
+  const seen = new Set((base.visits||[]).map(v=>v.id));
+  o.visits = [...(base.visits||[]), ...(live.visits||[]).filter(v=>!seen.has(v.id))].sort((a,b)=>(a.at||0)-(b.at||0)).slice(-30);
+  o.live_at = live.at; return o;
+}
+async function partnerLive(){
+  if (!CLOUD || !S.snap || !S.snap.partner_code || !S.snap.partner_url || !S.data.partner || S._plive && Date.now() - S._plive < 60e3) return;
+  S._plive = Date.now();
+  try {
+    const r = await fetch(S.snap.partner_url.replace(/\/?$/, "/") + "partner_live.enc?t=" + Date.now(), {cache:"no-store"});
+    if (!r.ok) return;
+    const live = await decryptBlob(await r.text(), S.snap.partner_code);
+    if (live.at === (S.data.partner||{}).live_at) return;
+    S.data.partner = partnerMerge(S.snap.partner || S.data.partner, live); S.pcache = {}; quietRoute();
+  } catch(e){ /* Partner hat noch keinen Handy-Stand */ }
+}
+let liveBusy = false;
+async function pushLive(){
+  if (!CLOUD || liveBusy || !S.snap || !S.snap.gh || !S.snap.partner_code) return;
+  liveBusy = true;
+  try {
+    const A = S.data.advent || {}, ans = A.a || {}, their = new Set(((S.data.partner||{}).advent_ad)||[]);
+    const live = {v:1, at: new Date().toISOString(), advent: Object.keys(A.o||{}).sort().slice(-30), advent_ad: Object.keys(ans).sort().slice(-30),
+      advent_a: Object.fromEntries(Object.entries(ans).filter(([k])=>their.has(k))), advent_v: A.v || {}, visits: (S.data.visits||[]).slice(-30)};
+    const {repo, token, branch} = S.snap.gh, url = `https://api.github.com/repos/${repo}/contents/partner_live.enc`,
+      H = {"Authorization":"Bearer "+token, "Accept":"application/vnd.github+json"};
+    let sha; try { const r = await fetch(url + "?ref=" + encodeURIComponent(branch||"main") + "&t=" + Date.now(), {headers:H, cache:"no-store"}); if (r.ok) sha = (await r.json()).sha; } catch(e){}
+    const body = await encryptObj(live, S.snap.partner_code);
+    await fetch(url, {method:"PUT", headers:{...H, "Content-Type":"application/json"},
+      body: JSON.stringify({message:"Wir zwei vom Handy", content: btoa(body), branch, ...(sha ? {sha} : {})})});
+  } catch(e){ /* offline: beim nächsten Mal */ }
+  finally { liveBusy = false; }
+}
 
 /* ================= Zufalls-Picker ================= */
 const PK = {pool:"open", genre:"", inst:false, len:"", mood:"", pick:null, time:0};
