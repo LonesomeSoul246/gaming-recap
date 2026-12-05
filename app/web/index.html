@@ -6602,7 +6602,7 @@ nav();
    Handy: bei jedem Öffnen eine Seite, reihum. Speichert nie etwas. */
 const RG_VIEWS = [["uebersicht",""],["spiele","S.lib.view='grid'"],["backlog",""],["spiele","S.lib.view='wish'"],["begleiter","S.petTab='pet'"],["begleiter","S.petTab='kampf'"],
   ["begleiter","S.petTab='samm'"],["freunde","S.fr='duo'"],["freunde","S.fr='zus'"],["freunde","S.fr='vgl'"],["freunde","S.fr='advent'"],["statistik","S.stat='act'"],["statistik","S.stat='ach'"],["statistik","S.stat='story'"]];
-const rgLum = c => { const m = String(c).match(/\d+(\.\d+)?/g); if (!m) return null; const [r,g,b] = m.slice(0,3).map(v=>{ v = +v/255; return v <= .03928 ? v/12.92 : Math.pow((v+.055)/1.055, 2.4); }); return .2126*r + .7152*g + .0722*b; };
+const rgLum = c => { const m = String(c).match(/\d+(\.\d+)?/g); if (!m) return null; const k = /^color\(/.test(String(c)) ? 1 : 255; const [r,g,b] = m.slice(0,3).map(v=>{ v = +v/k; return v <= .03928 ? v/12.92 : Math.pow((v+.055)/1.055, 2.4); }); return .2126*r + .7152*g + .0722*b; };
 function rgBg(el){ while (el && el !== document.documentElement){ const b = getComputedStyle(el).backgroundColor; if (b && !/rgba\(0, 0, 0, 0\)|transparent/.test(b)) { const a = b.match(/rgba\([^)]*,\s*([\d.]+)\)/); if (!a || +a[1] > .6) return b; } el = el.parentElement; } return getComputedStyle(document.body).backgroundColor; }
 function rgCheck(name){
   const F = [], v = $("#view"); if (!v) return F;
@@ -6622,7 +6622,7 @@ function rgCheck(name){
     for (let x = el; x && x !== v; x = x.parentElement){ const cs = getComputedStyle(x); if (cs.backgroundImage !== "none" || /clip|text/.test(cs.webkitBackgroundClip||"")) return; }   // auf Bildern/Verläufen nicht messbar
     const a = rgLum(getComputedStyle(el).color), b = rgLum(rgBg(el)); if (a == null || b == null) return;
     const cr = (Math.max(a,b) + .05) / (Math.min(a,b) + .05); if (cr < 2.2){ low++; const card = ((el.closest("section")||{}).querySelector||(()=>null)).call(el.closest("section"), "h3"); F.push(`${name}: Text schlecht lesbar in Karte „${(card ? card.textContent : "?").replace(/\s+/g," ").trim().slice(0,30)}“ (Kontrast ${cr.toFixed(1)})`); } });   // nie den Text selbst melden (privat)
-  return F;
+  return [...new Set(F)];
 }
 async function rgRun(views){
   const out = [], wait = ms => new Promise(r=>setTimeout(r, ms));
