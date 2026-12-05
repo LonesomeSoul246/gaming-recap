@@ -467,8 +467,8 @@ dialog[open]{animation:up .35s cubic-bezier(.2,.7,.2,1)}
 .stars button.on{color:var(--yellow)}
 textarea{width:100%;min-height:80px;resize:vertical}
 .secttl{font-size:12px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
-.tagrow{display:flex;gap:6px;flex-wrap:wrap}
-.tag{font-size:12.5px;padding:4px 10px;border-radius:999px;background:#ffffff10;font-weight:600}
+.tagrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tag{display:inline-flex;align-items:center;justify-content:center;line-height:1.2;font-size:12.5px;padding:5px 11px;border-radius:999px;background:#ffffff10;font-weight:600}
 .tag i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 .inl{display:flex;gap:8px;align-items:center}
 .inl input{width:110px}
@@ -3351,12 +3351,12 @@ function renderOverviewInner(){
   if (!c.played.length){ setView(h + emptyState()); return; }
   h += accGiftCard() + giftCard() + whatsNewCard() + adventCard() + monthWrapCard() + capsuleCard(false) + momentPrompt();
   // Aufräumen (Thread 7): Start zeigt nur Hinweise. Zockabende planen → Wir zwei › Zusammen, Releases → Spiele › Entdecken
-  const tc = [planAll().length ? planCard() : "", feedCard(), agoCard(), spaceCard(true)].filter(Boolean);
+  const tc = [planAll().length ? planCard() : "", feedCard(), agoCard()].filter(Boolean);
   if (tc.length) h += `<div class="mcols">${tc.join("")}</div>`;   // zwei Spalten, jede Karte nur so hoch wie ihr Inhalt
   h += `<div class="secthead"><div class="h2">Deine Zahlen</div>${periodChips()}</div>` + periodNotice();
   h += seasonCard() + `<div class="bento">` + heroCard(c) + funSpot(c) + saleBanner()
     + recentRail() + `</div>`;   // Top 5, Plattformen → Rückblick › Zahlen; Backlog → Spiele
-  const rc = remoteCard(); if (rc) h += `<details class="pcfold" ${store.get("gr_pcfold", 0) || (S.data.pc||{}).timer || ((S.data.pc||{}).downloads||[]).length ? "open" : ""} ontoggle="store.set('gr_pcfold', this.open?1:0)"><summary>🖥️ Dein PC${((S.data.pc||{}).downloads||[]).length ? ` · ⬇️ ${S.data.pc.downloads.length} Download${S.data.pc.downloads.length>1?"s":""}` : ""}${(S.data.pc||{}).timer ? " · 🌙 Timer läuft" : ""}</summary><div class="mcols">${rc.replace('class="card x6', 'class="card')}${LOCAL ? "" : ""}</div></details>`;
+  // „Dein PC“ (Fernbedienung, Downloads) entfernt – Marvin 5.12.
   setView(h);
   setTimeout(startSpot, 50);
 }
@@ -3538,7 +3538,7 @@ function renderFacts(head){
       <div class="minis">${played.filter(g=>g.year && Math.floor(g.year/10)*10==best).slice(0,5).map(g=>`<div class="poster">${img(g.covers,g.title)}</div>`).join("")}</div>
       <div class="cols">${dl.map(([k,v])=>`<div class="c"><div style="height:0;background:var(--cyan)" data-h="${Math.max(3,v/mx*100)}%"></div><span>${String(k).slice(2)}er</span></div>`).join("")}</div></section>`;
   }
-  h += valueCard() + compareCard().replace('class="card reveal"','class="card s12 x12 reveal"');
+  h += compareCard().replace('class="card reveal"','class="card s12 x12 reveal"');
   const FL = facts(played,total,c.plats); for (const k in FX) delete FX[k]; FL.forEach((x,i)=>FX[i]=x);
   const ACC = ["#33C3FF","#14F0C8","#A97BFF"];
   h += `<section class="card reveal"><h3>Fun Facts <span class="h3s">antippen für Details</span></h3><div class="facts">${FL.map((x,i)=>
@@ -3912,7 +3912,7 @@ function renderBacklog(){
       .map(([k,l])=>`<option value="${k}" ${B.sort===k?"selected":""}>${l}</option>`).join("")}</select>
       <span class="help" style="margin:0">Gestrichelt = automatisch erkannt</span></div>
     <div class="bhead"><span></span><span>Spiel</span><span>Status</span><span>Gespielt</span><span>Dauer</span><span>Im Regal</span></div>
-    <div id="blist"></div><div style="margin-top:18px">${historyCard()}</div><div style="margin-top:18px">${LOCAL ? spaceCard(false) : ""}</div></div></div>`);
+    <div id="blist"></div><div style="margin-top:18px">${historyCard()}</div></div></div>`);
   $("#bsort").onchange = e => { B.sort = e.target.value; blist(); };
   blist();
 }
