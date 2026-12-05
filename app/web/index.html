@@ -1105,7 +1105,7 @@ body::after{content:"";position:fixed;right:-15vw;bottom:-25vh;width:60vw;height
 .amp{color:#FF7AB6;font-weight:800}
 .avh .avs .duoav{width:52px}
 .greets #greetBox{display:flex;flex-direction:column;gap:8px}
-.greet{padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--violet) 12%,transparent)}.greet b{display:block;font-size:15px}.greet small{font-size:11px;color:var(--muted);font-weight:700}
+.greet{padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--violet) 12%,transparent)}html.light body.light .greet b{color:var(--ink)}html.light body.light .greet{background:color-mix(in srgb,var(--violet) 10%,#fff)}.greet b{display:block;font-size:15px}.greet small{font-size:11px;color:var(--muted);font-weight:700}
 .greet.new{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--violet) 60%,transparent);animation:gpop .6s cubic-bezier(.3,1.6,.5,1)}
 @keyframes gpop{from{transform:scale(.94);opacity:0}}
 .gbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.gbtns .chip{font-size:12px;padding:7px 10px}
@@ -6621,7 +6621,7 @@ function rgCheck(name){
   let low = 0; v.querySelectorAll("h3, p, b").forEach(el=>{ if (low > 2 || !el.offsetParent || !el.textContent.trim()) return;
     for (let x = el; x && x !== v; x = x.parentElement){ const cs = getComputedStyle(x); if (cs.backgroundImage !== "none" || /clip|text/.test(cs.webkitBackgroundClip||"")) return; }   // auf Bildern/Verläufen nicht messbar
     const a = rgLum(getComputedStyle(el).color), b = rgLum(rgBg(el)); if (a == null || b == null) return;
-    const cr = (Math.max(a,b) + .05) / (Math.min(a,b) + .05); if (cr < 2.2){ low++; F.push(`${name}: schlecht lesbar „${el.textContent.trim().slice(0,30)}“ (Kontrast ${cr.toFixed(1)})`); } });
+    const cr = (Math.max(a,b) + .05) / (Math.min(a,b) + .05); if (cr < 2.2){ low++; const card = ((el.closest("section")||{}).querySelector||(()=>null)).call(el.closest("section"), "h3"); F.push(`${name}: Text schlecht lesbar in Karte „${(card ? card.textContent : "?").replace(/\s+/g," ").trim().slice(0,30)}“ (Kontrast ${cr.toFixed(1)})`); } });   // nie den Text selbst melden (privat)
   return F;
 }
 async function rgRun(views){

@@ -4440,6 +4440,8 @@ def rundgang_save(runs):
             n += 1
     with _w_lock:
         W = kv_get("waechter", {}) or {}
+        for k in [k for k, f in W.items() if "schlecht lesbar „" in (f.get("text") or "")]:
+            W.pop(k, None)   # alte Fassung meldete den Text selbst (konnte privat sein) – entfernen
         for k, f in W.items():
             if k in seen:
                 f["src"] = "rundgang"
