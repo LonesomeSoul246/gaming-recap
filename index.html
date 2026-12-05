@@ -6457,7 +6457,7 @@ async function loadUpdBox(){
       <div class="inl" style="gap:8px;margin-top:8px"><button class="btn ghost small" type="button" onclick="post('/api/update/check',{}).then(()=>{toast('Prüfe …');setTimeout(loadUpdBox,5000)})">Jetzt prüfen</button>
         ${u.latest && u.latest !== u.release ? `<button class="btn limeb small" type="button" onclick="post('/api/update/check',{apply:true}).then(()=>{toast('Installiere Update …');setTimeout(()=>sysWait(),3000)})">Jetzt aktualisieren</button>` : ""}</div>`
       : `<label class="check"><input type="checkbox" id="publish_updates" ${u.publisher?"checked":""}> Updates für andere bereitstellen (über deine Handy-App-Adresse)</label>
-      <p class="help">${u.publisher ? (u.published ? `Veröffentlicht: Stand ${esc(u.published)}${u.published===u.release?" ✓ aktuell":" – wird beim nächsten Upload aktualisiert"}.` : "Wird beim nächsten Upload veröffentlicht.") : "Nur Programmdateien, keine Keys und keine Daten. Andere Installationen holen sich Updates dann einmal am Tag."}</p>`);
+      <p class="help">${u.publisher && u.hold ? `⏸️ Pausiert: Andere Installationen bekommen gerade keine Updates (zuletzt veröffentlicht: Stand ${esc(u.published||"–")}).` : u.publisher ? (u.published ? `Veröffentlicht: Stand ${esc(u.published)}${u.published===u.release?" ✓ aktuell":" – wird beim nächsten Upload aktualisiert"}.` : "Wird beim nächsten Upload veröffentlicht.") : "Nur Programmdateien, keine Keys und keine Daten. Andere Installationen holen sich Updates dann einmal am Tag."}</p>`);
   } catch(e){ box.innerHTML = `<p class="help">Update-Status nicht abrufbar.</p>`; }
 }
 window.sysWait = async () => {
