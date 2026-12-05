@@ -3819,7 +3819,10 @@ function libGrid(){
 /* ================= Backlog ================= */
 const notPc = g => !!((S.data||{}).notpc||{})[g.key];
 const consoleOnly = g => notPc(g) || (!g.pcMinutes && (g.consoleMin||0) > 0);
-const blGames = () => S.groups.filter(g=>g.pc && !g.hidden && g.owned && !consoleOnly(g));
+// Backlog: Standard nur PC, per Schalter alle Plattformen (Marvin, 5.12.)
+S.blAll = store.get("gr_bl_all", 0);
+const blGames = () => S.groups.filter(g=>!g.hidden && g.owned && (S.blAll || g.pc && !consoleOnly(g)));
+window.setBlAll = v => { S.blAll = v ? 1 : 0; store.set("gr_bl_all", S.blAll); route(); };
 function platChips(g){
   const seen = new Map();
   for (const r of g.recs){ const l = platLabel(r); if (!seen.has(l)) seen.set(l, 0); seen.set(l, seen.get(l) + (r.minutes||0)); }
@@ -3846,8 +3849,8 @@ function renderBacklog(){
   if (!all.length){ setView(`<div class="empty"><div class="big">📚</div><h2>Noch keine PC-Spiele</h2><p class="help">Verbinde Playnite oder Steam in den Einstellungen.</p></div>`); return; }
   const counts = {}; all.forEach(g=>counts[g.status]=(counts[g.status]||0)+1);
   const filters = [["open","Alles offen",st.open],["done","Geschafft",st.done], ...STATUS.map(s=>[s.k,`${s.e} ${s.l}`,counts[s.k]||0]).filter(x=>x[2])];
-  setView(`${blurHead("PC-Backlog", `${st.open} offen`, `${st.done} durchgespielt · ${num(st.pct)} % geschafft`, blGames().find(g=>g.status==="als_naechstes") || blGames().filter(g=>g.status==="angefangen").sort((a,b)=>(b.last||0)-(a.last||0))[0] || blGames().filter(g=>SMAP[g.status].g==="open").sort((a,b)=>(b.critic||0)-(a.critic||0))[0])}
-  ${libSeg()}<div class="bl-layout"><aside class="bl-aside">
+  setView(`${blurHead(S.blAll ? "Backlog" : "PC-Backlog", `${st.open} offen`, `${st.done} durchgespielt · ${num(st.pct)} % geschafft`, blGames().find(g=>g.status==="als_naechstes") || blGames().filter(g=>g.status==="angefangen").sort((a,b)=>(b.last||0)-(a.last||0))[0] || blGames().filter(g=>SMAP[g.status].g==="open").sort((a,b)=>(b.critic||0)-(a.critic||0))[0])}
+  ${libSeg()}<div class="seg sub" style="margin:-4px 0 12px"><button class="${S.blAll?"":"on"}" onclick="setBlAll(0)">Nur PC</button><button class="${S.blAll?"on":""}" onclick="setBlAll(1)">Alle Plattformen</button></div><div class="bl-layout"><aside class="bl-aside">
     <section class="card violetc reveal"><div class="bhero">
       <div class="ring" style="--p:${st.pct}"><div><div><b>${num(st.pct)}%</b><br><span>geschafft</span></div></div></div>
       <div class="bhero nums"><div><b>${st.done}</b><span>durch</span></div><div><b>${st.unplayed}</b><span>nie gestartet</span></div>
