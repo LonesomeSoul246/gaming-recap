@@ -1669,7 +1669,7 @@ async function loadCloud(force){
   const snap = S.snap, meta = {...(snap.meta||{})};
   let goals = snap.goals || {}; const kvs = {year_overrides: snap.year_overrides || {}, wrapped: snap.wrapped_archive || {}, notpc: snap.notpc || {}, snotes: snap.snotes || {}, covers: snap.covers || {}, paid: snap.paid || {}, notify: snap.notify || null, critic: snap.critic || {}, plans: snap.plans || [], plan_resp: snap.plan_resp || {},
     advent: snap.advent || {}, wishes: snap.wishes || [], wish_done: snap.wish_done || {}, surprises: snap.surprises || [], capsule: snap.capsule || {}, pins: snap.pins || [], features: snap.features || {},
-    visits: snap.visits || [], dates: snap.dates || {}, fx: snap.fx || {}, seen_new: snap.seen_new || "", pairs: snap.pairs || {}, pet: snap.pet_raw || null};
+    visits: snap.visits || [], dates: snap.dates || {}, fx: snap.fx || {}, seen_new: snap.seen_new || "", pairs: snap.pairs || {}, pet: snap.pet_raw || null, cats: snap.cats || {}};
   for (const e of edits()){
     if (e.kind === "kv"){ if (e.key === "goals") goals = e.value; else kvs[e.key] = e.value; continue; }
     const k = norm(e.key); meta[k] = {...(meta[k]||{}), ...pick(e,["status","rating","note","tier","hide"]), updated:new Date(e.ts).toISOString()};
@@ -1683,7 +1683,7 @@ async function loadCloud(force){
     trophies: snap.trophies || [], free_games: snap.free_games || [],
     pc: snap.pc || {}, ago: snap.ago || null, countdowns: snap.countdowns || [], plans: kvs.plans, plan_resp: kvs.plan_resp, last_night: snap.last_night || null,
     advent: kvs.advent, wishes: kvs.wishes, wish_done: kvs.wish_done, surprises: kvs.surprises, capsule: kvs.capsule, pins: kvs.pins, features: kvs.features,
-    visits: kvs.visits, dates: kvs.dates, fx: kvs.fx, seen_new: kvs.seen_new, pairs: kvs.pairs, pet_names: snap.pet_names || null,
+    visits: kvs.visits, dates: kvs.dates, fx: kvs.fx, seen_new: kvs.seen_new, pairs: kvs.pairs, cats: kvs.cats, pet_names: snap.pet_names || null,
     playing:[], can_edit:false, period: p ? p.info : {period:"all"}, period_minutes: p ? p.pm : null};
   if (kvs.pet && kvs.pet !== snap.pet_raw){ S.data.pet_raw = kvs.pet; petOverlay(kvs.pet); }   // Begleiter-Änderung wartet noch auf den PC
   localRewards(); partnerLive();
@@ -1809,6 +1809,31 @@ function coverOrder(urls, extra){
   return [...new Set([...pn, ...st, ...(extra||[]), ...nat])];
 }
 const DEFAULT_BL_STORES = ["Steam","Ubisoft","EA","GOG","Epic Games"];
+/* Kategorien: 13 deutsche Hauptkategorien (Marvin, 5.12.). Gleiche Regeln wie CAT_RULES im Server (Test: unit_cats). */
+const CAT_RULES = [["Shooter", /shooter/], ["Rollenspiel", /role-playing|\brpg\b|rollenspiel/], ["Strategie", /strateg|tactical|\brts\b|\btbs\b|moba|\b4x\b/],
+  ["Simulation", /simulat/], ["Aufbau", /city.?build|management|sandbox|base.?build|colony|aufbau/], ["Survival", /survival/], ["Horror", /horror/],
+  ["Rennen", /racing|driving|rennen/], ["Sport", /\bsports?\b/], ["Kampf", /fighting|kampf/], ["Gemütlich", /puzzle|casual|card|board|music|quiz|trivia|cozy|family|gemütlich/],
+  ["Abenteuer", /adventure|point-and-click|visual novel|exploration|mystery|abenteuer/], ["Action", /action|arcade|hack and slash|beat 'em up|platform|stealth/]];
+const CATS = CAT_RULES.map(c=>c[0]);
+const catsOf = raw => { const r = (raw||[]).map(x=>String(x).toLowerCase()); return CAT_RULES.filter(([, rx])=>r.some(x=>rx.test(x))).map(c=>c[0]); };
+// Partner mit älterer Version liefert noch englische Genres: auf deutsche Kategorien umrechnen
+const catTotals = o => { const out = {}; for (const [k, v] of Object.entries(o||{})){ const c = CATS.includes(k) ? [k] : catsOf([k]); c.forEach(x=>out[x]=(out[x]||0)+v); } return out; };
+window.editCats = key => {
+  const g = S.gmap.get(key); if (!g) return; const cur = new Set(g.cats);
+  $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button><div class="eyebrow">Kategorien</div>
+    <div class="h1" style="font-size:24px;margin:4px 0 12px">${esc(g.title)}</div>
+    <div class="opts" style="justify-content:flex-start">${CATS.map(c=>`<button class="chip ${cur.has(c)?"on":""}" onclick="this.classList.toggle('on')" data-c="${c}">${c}</button>`).join("")}</div>
+    <p class="help">Bis zu 4 auswählen. Deine Auswahl gilt auf allen Plattformen und gewinnt immer gegen die automatische.</p>
+    <div class="inl" style="gap:8px"><button class="btn small" onclick="saveCats('${esc(key)}')">Speichern</button>
+      ${(S.data.cats||{})[key] ? `<button class="btn ghost small" onclick="saveCats('${esc(key)}', true)">Wieder automatisch</button>` : ""}</div>`;
+  if (!$("#info").open) $("#info").showModal();
+};
+window.saveCats = async (key, reset) => {
+  const sel = reset ? [] : [...document.querySelectorAll("#infoBody .chip.on")].map(b=>b.dataset.c).slice(0,4);
+  const all = {...(S.data.cats||{})}; if (sel.length) all[key] = sel; else delete all[key];
+  try { await saveKv("cats", all); S.data.cats = all; } catch(e){ return toast("Speichern ging nicht"); }
+  $("#info").close(); buildGroups(); openGame(key); toast(sel.length ? "Kategorien gespeichert" : "Wieder automatisch");
+};
 const backlogStores = () => ((S.data && S.data.prefs && S.data.prefs.backlog_stores) || DEFAULT_BL_STORES);
 function buildGroups(){
   const d = S.data, pm = d.period_minutes, m = new Map();
@@ -1854,6 +1879,9 @@ function buildGroups(){
     if (man) g.covers = [man, ...g.covers.filter(u=>u!==man)];
     g.banners = coverOrder(recs.flatMap(r=>r.banners||[]), hImg).concat(g.covers.filter(c=>!c.includes("library_600x900")));
     g.genres = [...g.genres]; g.features = [...g.features]; g.devsList = [...g.devsList];
+    { const own = (d.cats||{})[g.key], rc = new Set(g.recs.flatMap(r=>r.cats||[]));
+      g.cats = own && own.length ? own : rc.size ? CATS.filter(c=>rc.has(c)) : catsOf(g.genres);
+      g.catOwn = !!(own && own.length); g.catExtra = [...new Set(g.recs.flatMap(r=>r.cat_extra||[]))]; }
     g.meta = d.meta[g.key] || {};
     g.tier = g.minutes >= 300 ? (g.meta.tier || null) : null; // Tier-Liste erst ab 5 Std
     const sr = recs.find(r=>r.steam_appid); g.appid = sr ? sr.steam_appid : null;
@@ -3474,12 +3502,12 @@ function renderFacts(head){
     <div style="font-weight:800;font-size:18px;margin-bottom:8px">${pcShare>=50?"PC-Gamer durch und durch.":"Die Couch gewinnt."}</div>
     ${devs.map(k=>`<div class="devrow"><span class="lbl">${k}</span><span class="trk"><div style="width:0" data-w="${devT[k]/total*100}%"></div></span><span class="v">${hrs(devT[k])}</span></div>`).join("")}</section>`;
   const gen = {};
-  for (const g of played) for (const x of g.genres) gen[x] = (gen[x]||0) + (g.devs.PC||0);
+  for (const g of played) for (const x of g.cats) gen[x] = (gen[x]||0) + (g.devs.PC||0);
   const gl = Object.entries(gen).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,6);
   if (gl.length) h += `<section class="card violetc s7 x4 reveal"><h3>Deine Gamer-DNA ${qi("dna")}</h3>
       <div class="eyebrow" style="opacity:.8">Lieblingsgenre</div><div class="mid" style="margin:4px 0 14px">${esc(gl[0][0])}</div>
       ${gl.slice(1).map(([n,v])=>`<div class="pbar"><span class="nm">${esc(n)}</span><span class="trk"><div style="width:0;background:var(--violet)" data-w="${v/gl[0][1]*100}%"></div></span><span class="v">${hrs(v)}</span></div>`).join("")}
-      <div class="minis">${played.filter(g=>g.genres.includes(gl[0][0])).slice(0,5).map(g=>`<div class="poster">${img(g.covers,g.title)}</div>`).join("")}</div>
+      <div class="minis">${played.filter(g=>g.cats.includes(gl[0][0])).slice(0,5).map(g=>`<div class="poster">${img(g.covers,g.title)}</div>`).join("")}</div>
       <div class="help">Nur PC-Spiele, Genres aus Playnite.</div></section>`;
   const dec = {};
   for (const g of played) if (g.year) { const k = Math.floor(g.year/10)*10; dec[k]=(dec[k]||0)+val(g); }
@@ -4099,7 +4127,7 @@ function badgeCtx(){
   const total = played.reduce((s,g)=>s+g.minutes,0);
   const maxG = played.reduce((m,g)=>Math.max(m,g.minutes),0);
   let early = 0; for (const [,s] of st.ss){ const h = new Date(s*1000).getHours(); if (h>=5 && h<9) early++; }
-  const gen = {}; for (const g of played) for (const x of g.genres) gen[x]=(gen[x]||0)+g.pcMinutes;
+  const gen = {}; for (const g of played) for (const x of g.cats) gen[x]=(gen[x]||0)+g.pcMinutes;
   const ach = Object.values((S.data.steam||{}).ach||{});
   const rare = ach.reduce((m,a)=>a.r && a.r[1]!=null ? Math.min(m,a.r[1]) : m, 101);
   const devs = new Set(played.flatMap(g=>Object.keys(g.devs)));
@@ -4843,7 +4871,7 @@ function duoStreak(weeks){ // abgeschlossene Wochen: wer zuletzt gewonnen hat un
   return {who, n, wins};
 }
 function duoMatch(me, pa, both, mineN, theirsN){
-  const ga = me.genres||{}, gb = pa.genres||{}, keys = [...new Set([...Object.keys(ga), ...Object.keys(gb)])];
+  const ga = catTotals(me.genres), gb = catTotals(pa.genres), keys = [...new Set([...Object.keys(ga), ...Object.keys(gb)])];
   const sa = Object.values(ga).reduce((s,v)=>s+v,0)||1, sb = Object.values(gb).reduce((s,v)=>s+v,0)||1;
   let dot = 0, na = 0, nb = 0;
   keys.forEach(k=>{ const x = (ga[k]||0)/sa, y = (gb[k]||0)/sb; dot += x*y; na += x*x; nb += y*y; });
@@ -5337,7 +5365,7 @@ function wrappedData(){
   rows.forEach(x=>{ const ms = x.g.recs.reduce((s,r)=>s+(r.minutes||0),0) || 1;
     x.g.recs.forEach(r=>{ const share = Object.keys(x.devs).length ? (x.devs[r.device]||0) * ((r.minutes||0) / Math.max(1, x.g.recs.filter(q=>q.device===r.device).reduce((s,q)=>s+(q.minutes||0),0))) : 0;
       if (share > 0) plat[platLabel(r)] = (plat[platLabel(r)]||0) + share; }); });
-  const gen = {}; rows.forEach(x=>x.g.genres.forEach(n=>gen[n]=(gen[n]||0)+(x.devs.PC||0)));
+  const gen = {}; rows.forEach(x=>x.g.cats.forEach(n=>gen[n]=(gen[n]||0)+(x.devs.PC||0)));
   const st = sessionStats(m === "all" ? 0 : fs);
   st.ss = st.ss.filter(x=>x[1] < ts2);
   const months = {}; for (const [k,s,sec] of st.ss){ const d = new Date(s*1000), mk = `${d.getFullYear()}-${d.getMonth()}`; months[mk]=(months[mk]||0)+sec/60; }
@@ -5424,7 +5452,7 @@ function wrapSlidesInner(D){
 
   // 5 Genre: Cover-Fächer
   if (D.gen.length){
-    const gg = D.rows.filter(x=>x.g.genres.includes(D.gen[0][0])).slice(0,5).map(x=>x.g);
+    const gg = D.rows.filter(x=>x.g.cats.includes(D.gen[0][0])).slice(0,5).map(x=>x.g);
     push({bg:"#0E1B1D", html:`${full(gg[0])}${blobs("#14F0C855")}<div class="k w-in">Deine Gamer-DNA</div><div class="h w-in d1" style="font-size:clamp(40px,13cqw,76px)">${esc(D.gen[0][0])}</div>
       <p class="w-in d2">Dein Lieblingsgenre am PC mit ${hrs(D.gen[0][1])}. Danach: ${D.gen.slice(1,4).map(x=>esc(x[0])).join(", ")}.</p>
       <div class="wfan2">${gg.map((g,i)=>`<div class="poster" style="--i:${i-(gg.length-1)/2};--d:${.9+i*.12}s">${img(g.covers,g.title)}</div>`).join("")}</div>`});
@@ -5746,7 +5774,7 @@ window.openGame = key => {
       ${g.devsList.length?`<div><small>Studio</small><b>${esc(g.devsList.slice(0,2).join(", "))}</b></div>`:""}</div>
     <div class="secttl">Plattformen</div><div class="tagrow">${g.recs.map(r=>`<span class="tag"><i style="background:${pcolor(platLabel(r))}"></i>${esc(platLabel(r))} · ${r.minutes?hrs(r.minutes):"nie gespielt"}${r.family?" · geliehen":""}</span>`).join("")}</div>
     ${historyBlock(g)}${yearBlock(g)}${trophyLine(g)}${diaryBlock(g)}
-    ${g.genres.length?`<div class="secttl">Genres</div><div class="tagrow">${g.genres.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</div>`:""}
+    <div class="secttl">Kategorien ${g.catOwn ? "<span style='text-transform:none;letter-spacing:0'>(von dir)</span>" : ""}</div><div class="tagrow">${g.cats.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}${g.catExtra.map(x=>`<span class="tag" style="opacity:.7">${esc(x)}</span>`).join("")}<button class="chip" onclick="editCats('${esc(g.key)}')">${g.cats.length ? "✏️ Ändern" : "+ Kategorie"}</button></div>
     ${hltbBlock}
     ${g.ach && g.ach.t ? `<div class="secttl">Steam-Erfolge</div><div class="goal"><div class="gtop"><span>${g.ach.d} von ${g.ach.t}</span><span>${num(g.ach.d/g.ach.t*100)} %</span></div>
       <div class="gbar" style="background:#ffffff14"><div style="width:${g.ach.d/g.ach.t*100}%;background:var(--lime)"></div></div>
@@ -6003,11 +6031,11 @@ function evePlan(t){
 }
 function pickerPool(){
   return blGames().filter(g => (PK.pool==="open" ? SMAP[g.status].g==="open" : g.status===PK.pool)
-    && (!PK.genre || g.genres.includes(PK.genre)) && (!PK.inst || g.installed)
+    && (!PK.genre || g.cats.includes(PK.genre)) && (!PK.inst || g.installed)
     && (!PK.mood || MOODS[PK.mood](g)) && (!PK.len || (g.remaining!=null && (PK.len==="s" ? g.remaining<600 : PK.len==="m" ? g.remaining>=600&&g.remaining<1800 : g.remaining>=1800))));
 }
 function renderPicker(){
-  const genres = [...new Set(blGames().filter(g=>SMAP[g.status].g==="open").flatMap(g=>g.genres))].sort((a,b)=>a.localeCompare(b,"de"));
+  const genres = [...new Set(blGames().filter(g=>SMAP[g.status].g==="open").flatMap(g=>g.cats))].sort((a,b)=>a.localeCompare(b,"de"));
   const pool = pickerPool(), g = PK.pick;
   const chip = (k,l,v,f) => `<button class="chip ${PK[f]===k?"on":""}" onclick="PK.${f}='${k}';PK.pick=null;renderPicker()">${l}</button>`;
   $("#pickerBody").innerHTML = `<button class="ibtn dclose" onclick="$('#picker').close()">✕</button><div class="pk">
