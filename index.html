@@ -477,6 +477,7 @@ textarea{width:100%;min-height:80px;resize:vertical}
 .seg{display:inline-flex;gap:4px;background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:4px;margin-bottom:16px;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .seg button{padding:8px 16px;border-radius:999px;font-weight:700;color:var(--muted);white-space:nowrap}
 @media(max-width:480px){.seg button{padding:8px 12px;font-size:14px}}
+@media(max-width:420px){.seg{display:flex}.seg button{flex:1 1 auto;padding:8px 8px;font-size:13.5px}}
 .seg button.on{background:var(--ink);color:var(--bg)}
 .tierrow{display:grid;grid-template-columns:60px 1fr;gap:10px;margin-bottom:10px;min-height:96px}
 .tierrow .tl{border-radius:16px;display:grid;place-items:center;font-size:30px;font-weight:900;color:#111}
@@ -2269,7 +2270,8 @@ const CHANGELOG = [{v:"2026-12-05", top:[
     ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
     ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
     ["Spiele haben jetzt einfache deutsche Kategorien – fast überall automatisch ausgefüllt", "#/spiele"],
-    ["Im Backlog kannst du jetzt auch Konsolen-Spiele anzeigen", "#/backlog"]],
+    ["Im Backlog kannst du jetzt auch Konsolen-Spiele anzeigen", "#/backlog"],
+    ["Aufgeräumt: Alles hat jetzt genau einen Platz – Wir zwei: Zuhause, Zusammen, Vergleich · Begleiter: Begleiter, Kämpfe, Sammlung", "#/freunde"]],
   groups:[
     ["Wir zwei", [["Ausflüge, Mitbringsel, Wünsche und Überraschungen kommen beim anderen auch ohne PC an", "#/freunde"],
       ["Mitbringsel mit Zettel werden jetzt auch am Handy angezeigt", "#/freunde"]]],
@@ -3348,11 +3350,12 @@ function renderOverviewInner(){
   let h = todayHead() + playingBanner();
   if (!c.played.length){ setView(h + emptyState()); return; }
   h += accGiftCard() + giftCard() + whatsNewCard() + adventCard() + monthWrapCard() + capsuleCard(false) + momentPrompt();
-  const tc = [planCard(), feedCard(), countdownCard(), agoCard(), spaceCard(true)].filter(Boolean);
+  // Aufräumen (Thread 7): Start zeigt nur Hinweise. Zockabende planen → Wir zwei › Zusammen, Releases → Spiele › Entdecken
+  const tc = [planAll().length ? planCard() : "", feedCard(), agoCard(), spaceCard(true)].filter(Boolean);
   if (tc.length) h += `<div class="mcols">${tc.join("")}</div>`;   // zwei Spalten, jede Karte nur so hoch wie ihr Inhalt
   h += `<div class="secthead"><div class="h2">Deine Zahlen</div>${periodChips()}</div>` + periodNotice();
   h += seasonCard() + `<div class="bento">` + heroCard(c) + funSpot(c) + saleBanner()
-    + recentRail() + topCard(c) + platCard(c) + backlogMini() + `</div>`;
+    + recentRail() + `</div>`;   // Top 5, Plattformen → Rückblick › Zahlen; Backlog → Spiele
   const rc = remoteCard(); if (rc) h += `<details class="pcfold" ${store.get("gr_pcfold", 0) || (S.data.pc||{}).timer || ((S.data.pc||{}).downloads||[]).length ? "open" : ""} ontoggle="store.set('gr_pcfold', this.open?1:0)"><summary>🖥️ Dein PC${((S.data.pc||{}).downloads||[]).length ? ` · ⬇️ ${S.data.pc.downloads.length} Download${S.data.pc.downloads.length>1?"s":""}` : ""}${(S.data.pc||{}).timer ? " · 🌙 Timer läuft" : ""}</summary><div class="mcols">${rc.replace('class="card x6', 'class="card')}${LOCAL ? "" : ""}</div></details>`;
   setView(h);
   setTimeout(startSpot, 50);
@@ -3364,7 +3367,6 @@ function statSeg(){
   const w = cur() === "wrapped", st = S.stat || "act", top = w || st === "story" ? "story" : st === "ach" ? "ach" : "act";
   const T = [["act","Zahlen"],["ach","Erfolge"],...(feat("chronik") ? [["story","Geschichte"]] : [["wrap","Wrapped"]])];
   let h = `<div class="seg">${T.map(([k,l])=>`<button class="${top===k||(k==="wrap"&&w)?"on":""}" onclick="${k==="wrap" ? "location.hash='#/wrapped'" : `S.stat='${k}';${w?"location.hash='#/statistik'":"route()"}`}">${l}</button>`).join("")}</div>`;
-  if (top === "act") h += `<div class="chips subchips">${[["act","Aktivität"],["facts","Fun Facts"]].map(([k,l])=>`<button class="chip ${st===k?"on":""}" onclick="S.stat='${k}';route()">${l}</button>`).join("")}</div>`;
   if (top === "story" && feat("chronik")) h += `<div class="chips subchips"><button class="chip ${!w?"on":""}" onclick="S.stat='story';${w?"location.hash='#/statistik'":"route()"}">Chronik</button><button class="chip ${w?"on":""}" onclick="location.hash='#/wrapped'">Wrapped</button></div>`;
   return h;
 }
@@ -3384,7 +3386,11 @@ function renderStats(){
     setView(head + (inner ? `<div class="bento">${inner}</div>` : `<div class="empty"><div class="big">🏅</div><h2>Noch keine Erfolge</h2><p class="help">Verbinde Steam (Erfolge) oder PlayStation (Trophäen) in den Einstellungen.</p></div>`));
     return;
   }
-  if (S.stat === "facts") return renderFacts(head);
+  if (S.stat === "facts") S.stat = "act";   // Fun Facts stehen jetzt unter „Zahlen“
+  if (S.stat === "act"){
+    const a = captureView(renderActivity, head), f = captureView(renderFacts, "").replace(periodChips(), "");
+    return setView(a + `<div class="secttl" style="margin:26px 0 10px">Fun Facts &amp; Vergleiche</div>` + f);
+  }
   if (S.stat === "story") return renderStory(playingBanner() + statSeg());
   renderActivity(head);
 }
@@ -3532,7 +3538,7 @@ function renderFacts(head){
       <div class="minis">${played.filter(g=>g.year && Math.floor(g.year/10)*10==best).slice(0,5).map(g=>`<div class="poster">${img(g.covers,g.title)}</div>`).join("")}</div>
       <div class="cols">${dl.map(([k,v])=>`<div class="c"><div style="height:0;background:var(--cyan)" data-h="${Math.max(3,v/mx*100)}%"></div><span>${String(k).slice(2)}er</span></div>`).join("")}</div></section>`;
   }
-  h += rhythmCard() + valueCard() + compareCard().replace('class="card reveal"','class="card s12 x12 reveal"');
+  h += valueCard() + compareCard().replace('class="card reveal"','class="card s12 x12 reveal"');
   const FL = facts(played,total,c.plats); for (const k in FX) delete FX[k]; FL.forEach((x,i)=>FX[i]=x);
   const ACC = ["#33C3FF","#14F0C8","#A97BFF"];
   h += `<section class="card reveal"><h3>Fun Facts <span class="h3s">antippen für Details</span></h3><div class="facts">${FL.map((x,i)=>
@@ -4777,8 +4783,11 @@ function renderPet(){
   // Handy: ehrlich sagen, was ohne PC sofort geht und was der PC später nachrechnet
   const pcAge = CLOUD && S.data.last_sync ? (Date.now() - Date.parse(S.data.last_sync)) / 3600e3 : 0;
   const pcNote = pcAge > 6 ? `<div class="card reveal" style="padding:12px 16px;margin-bottom:12px"><small class="help" style="margin:0">🖥️ Dein PC war ${pcAge > 48 ? `seit ${Math.round(pcAge/24)} Tagen` : `seit ${Math.round(pcAge)} Std`} nicht an. Türchen, Anziehen, Ausflüge und Wünsche gehen trotzdem sofort. Spielzeit, Erfahrung, Bosse und Eier rechnet er nach, sobald er wieder läuft.</small></div>` : "";
-  let h = head + pcNote + `<div class="bento">
-    <section class="card s12 x8 reveal pethero">
+  const pt = S.petTab = ["pet", "kampf", "samm"].includes(S.petTab) ? S.petTab : (store.get("gr_pettab", "pet"));
+  const pseg = `<div class="seg">${[["pet","Begleiter"],["kampf","Kämpfe"],["samm","Sammlung"]].map(([k,l])=>`<button class="${pt===k?"on":""}" onclick="S.petTab='${k}';store.set('gr_pettab','${k}');route()">${l}</button>`).join("")}</div>`;
+  const pendNote = (P.pending||[]).length && pt !== "samm" ? `<button class="card reveal" style="all:unset;display:block;cursor:pointer;padding:12px 16px;margin-bottom:12px;border-radius:18px;background:#ffffff0a" onclick="S.petTab='samm';store.set('gr_pettab','samm');route()"><small>✨ Neu in deiner Sammlung: <b>${P.pending.map(a=>esc((PET_ACC[a]||[PET_HAB[a]||a])[0])).join(", ")}</b> – jetzt anziehen ›</small></button>` : "";
+  let h = head + pseg + pendNote + pcNote + `<div class="bento">
+    <section class="card s12 ${pt==="kampf"?"x8":""} reveal pethero">
       ${moodBubble(p)}${petStage(p, true, visit ? `<div class="pvisit">${petFig({...pa.pet}, {scale:.5})}<small>${esc(pa.name)}s ${esc(pa.pet.nick || pa.pet.stage_name)} ist zu Besuch</small></div>` : "")}
       ${g.xp ? `<div class="gainf">+${num(g.xp)} Erfahrung</div>` : ""}
       <div class="pinfo"><div><b class="pname">${esc(petName(p))} <button class="ibtn tiny" onclick="renamePet('${p.id}')" title="Umbenennen">✏️</button></b>
@@ -4790,12 +4799,12 @@ function renderPet(){
       ${parts.length || rews.length ? `<div class="tparts"><small>Heute ${num(T.xp||0)} Erfahrung:</small>${parts.map(([k,v])=>`<span>${PART_LABEL[k]||k} +${num(v)}</span>`).join("")}${rews.map(r=>`<span>${REW_LABEL[r.why]||r.why} +${num(r.xp)}</span>`).join("")}</div>`
         : `<p class="help" style="margin:8px 0 0">Heute noch keine Erfahrung – ${T.rested===false && (P.today||{}).min===0 ? "spiel eine Runde, dann wächst er weiter." : "spiel eine Runde!"}</p>`}
     </section>
-    <section class="card s12 x4 reveal fights"><h3>⚔️ Kämpfe</h3>
+    <section data-part="kampf" class="card s12 x4 reveal fights"><h3>⚔️ Kämpfe</h3>
       ${cur.week || cur.month ? `<div class="battle">${bossRow(cur.week, true, oldBoss(cur.week))}${g.boss.week ? `<span class="dmgf">-${num(g.boss.week)}</span>` : ""}</div>${bossRow(cur.month, false, oldBoss(cur.month))}${bossRow(cur.raid, false, oldBoss(cur.raid))}`
         : `<p class="help" style="margin:0">Die ersten Kämpfe starten, sobald dein PC das nächste Mal abgleicht – meist innerhalb weniger Minuten, wenn er läuft.</p>`}
       <p class="help" style="margin:10px 0 0">${num(P.wins||0)} Siege${P.raid_wins?` · ${P.raid_wins} Raid-Siege`:""}${P.next_loot ? ` · Nächste Beute beim ${P.next_loot[0]}. Sieg` : ""}</p></section>`;
   // Aufgaben
-  if ((P.quests||[]).length) h += `<section class="card s12 x6 reveal"><h3>📋 Aufgaben der Woche <span class="h3s">je +60 Erfahrung</span></h3>${P.quests.map(q=>`<div class="quest ${q.done?"done":""}">
+  if ((P.quests||[]).length) h += `<section data-part="pet" class="card s12 x6 reveal"><h3>📋 Aufgaben der Woche <span class="h3s">je +60 Erfahrung</span></h3>${P.quests.map(q=>`<div class="quest ${q.done?"done":""}">
       <span class="qck">${q.done?"✓":""}</span><div><b>${esc(q.t.replace("Lieblingsgenre", p.fav).replace("Ein gemeinsamer Abend", pa ? `Ein gemeinsamer Abend mit ${pa.name}` : "Ein gemeinsamer Abend"))}</b>
       <div class="qbar"><i style="width:0" data-w="${q.prog/q.target*100}%"></i></div></div><small>${["fav120","fav300","con60","pc60","same300"].includes(q.id) ? `${hrs(q.prog)} / ${hrs(q.target)}` : `${num(q.prog)} / ${num(q.target)}`}</small></div>`).join("")}
       ${P.duo_quest && pa ? (q=>`<div class="quest duo ${q.done?"done":""}"><span class="qck">${q.done?"✓":"💞"}</span><div><b>Zu zweit: ${esc(q.t)}</b>
@@ -4803,7 +4812,7 @@ function renderPet(){
       <p class="help" style="margin:8px 0 0">Neue Aufgaben jeden Montag. Kein Muss – wer sie schafft, bekommt einen Schub.${pa ? ` Die Aufgabe zu zweit gibt euch beiden +120. 🏃 Staffelstab: Legt ${esc(pa.name)} innerhalb von 2 Std los, nachdem du aufgehört hast (oder umgekehrt), gibt's +40.` : ""}</p></section>`;
   // Sammlung
   const U = P.unlocked || {acc:[], hab:["lichtung"], theme:[]};
-  h += `<section class="card s12 x6 reveal"><h3>🎒 Sammlung <span class="h3s">${(U.acc||[]).length} / ${Object.keys(PET_ACC).length} Accessoires</span></h3>
+  h += `<section data-part="samm" class="card s12 x6 reveal"><h3>🎒 Sammlung <span class="h3s">${(U.acc||[]).length} / ${Object.keys(PET_ACC).length} Accessoires</span></h3>
     <div class="secttl">Accessoires ${p.stage ? "" : "<span style='text-transform:none;letter-spacing:0'>(nach dem Schlüpfen)</span>"}</div>
     ${p.stage ? `<div class="accprev"><div id="accPrev">${petFig(p, {scale:1, nofest:1})}</div><small id="accPrevT">Fahr über ein Accessoire für eine Vorschau</small></div>` : ""}
     <div class="coll">${Object.entries(PET_ACC).map(([k,[n]])=>{ const has = (U.acc||[]).includes(k);
@@ -4819,7 +4828,7 @@ function renderPet(){
       ${(P.gifts_sent||[]).length ? `<span class="help">Zuletzt verschenkt: ${esc((PET_ACC[P.gifts_sent.slice(-1)[0].acc]||[""])[0])}</span>` : ""}</div>` : ""}</section>`;
   // Nest
   const ready = P.eggs_ready || [];
-  h += `<section class="card s12 x6 reveal"><h3>🪺 Nest</h3><div class="nest">${(P.pets||[]).map(q=>`<div class="nst ${q.id===P.active?"on":""} ${PET_RARE[q.sp]?"r"+PET_RARE[q.sp]:""}" data-r="${PET_RARE[q.sp]===3?"SEHR SELTEN":"SELTEN"}">
+  h += `<section data-part="pet" class="card s12 x6 reveal"><h3>🪺 Nest</h3><div class="nest">${(P.pets||[]).map(q=>`<div class="nst ${q.id===P.active?"on":""} ${PET_RARE[q.sp]?"r"+PET_RARE[q.sp]:""}" data-r="${PET_RARE[q.sp]===3?"SEHR SELTEN":"SELTEN"}">
       <div class="nfig">${petFig({...q}, {scale:.95})}</div><b>${esc(petName(q))}</b><small>${q.stage?`Lvl ${q.lvl}`:"Ei"} · ${esc(q.species)}</small>
       ${q.id===P.active ? `<span class="chip on">An deiner Seite</span>` : `<button class="chip" onclick="setActivePet('${q.id}')">Mitnehmen</button>`}</div>`).join("")}
     ${ready.map(sp=>`<div class="nst new"><div class="nfig"><div class="pwrap egg" style="--s:.8;--wob:1"><img class="pimg" src="${petSrc(sp,0)}" alt=""></div></div><b>${esc(PET_INFO[sp].name)}-Ei</b><small>neu erbeutet!</small>
@@ -4827,19 +4836,19 @@ function renderPet(){
     <p class="help" style="margin-bottom:0">Erfahrung bekommt nur der Begleiter an deiner Seite. Die anderen warten gemütlich im Nest.</p></section>`;
   // Album
   const al = new Set(P.album||[]);
-  if (p.stage) h += `<section class="card s12 x6 reveal"><h3>📮 Jahres-Postkarte</h3><p class="help" style="margin-top:0">Ein Bild von ${esc(petName(p))} mit eurem Jahr – zum Teilen oder Aufheben.</p>
+  if (p.stage) h += `<section data-part="samm" class="card s12 x6 reveal"><h3>📮 Jahres-Postkarte</h3><p class="help" style="margin-top:0">Ein Bild von ${esc(petName(p))} mit eurem Jahr – zum Teilen oder Aufheben.</p>
     <button class="btn ghost small" onclick="petPostcard()">Postkarte erstellen</button></section>`;
-  h += `<section class="card s12 x6 reveal"><h3>📖 Sammelalbum <span class="h3s">${al.size} / ${Object.keys(PET_INFO).length*3} entdeckt</span></h3><div class="album">${Object.entries(PET_INFO).map(([sp,inf])=>
+  h += `<section data-part="samm" class="card s12 x6 reveal"><h3>📖 Sammelalbum <span class="h3s">${al.size} / ${Object.keys(PET_INFO).length*3} entdeckt</span></h3><div class="album">${Object.entries(PET_INFO).map(([sp,inf])=>
       `<div class="alrow"><small>${esc(inf.name)}${inf.season?`<br><i style="opacity:.7;font-style:normal">${esc(inf.season)}</i>`:""}</small>${[1,2,3].map(st=>{ const f = al.has(`${sp}_${st}`);
         return `<div class="alc ${f?"":"unk"}" title="${f?esc(inf.stages[st-1]):"Noch nicht entdeckt"}">${petFig({sp, stage:st, lvl:1}, {sil:!f, scale:.95})}<span>${f?esc(inf.stages[st-1]):"???"}</span></div>`; }).join("")}</div>`).join("")}</div></section>`;
   // Erinnerungen
   const mem = P.memories || [];
-  if (mem.length) h += `<section class="card s12 x6 reveal"><h3>📔 Erinnerungen</h3><div class="mems ${S.memAll?"all":""}">${mem.slice(0, S.memAll ? 60 : 7).map(m=>`<div class="mem"><span>${m.i}</span><div><b>${esc(m.t)}</b><small>${fdate(new Date(m.d+"T12:00"))}</small></div></div>`).join("")}</div>
+  if (mem.length) h += `<section data-part="pet" class="card s12 x6 reveal"><h3>📔 Erinnerungen</h3><div class="mems ${S.memAll?"all":""}">${mem.slice(0, S.memAll ? 60 : 7).map(m=>`<div class="mem"><span>${m.i}</span><div><b>${esc(m.t)}</b><small>${fdate(new Date(m.d+"T12:00"))}</small></div></div>`).join("")}</div>
     ${mem.length > 7 ? `<button class="btn ghost small" onclick="S.memAll=!S.memAll;quietRoute()">${S.memAll?"Weniger":"Alle Erinnerungen"}</button>` : ""}</section>`;
   // Verlauf & Wie
   const hist = [...(P.history||[])].reverse().slice(0,8);
-  if (hist.length) h += `<section class="card s12 x6 reveal"><h3>📜 Letzte Kämpfe</h3>${hist.map(b=>`<div class="xrow" style="cursor:default"><div class="bicon sm ${hasImg(`boss_${b.id}.webp`)?"img":""}">${bossIcon(b)}</div><div><b>${esc(b.name)}</b><span>${fdate(new Date(b.to+"T12:00"))} · ${b.won?"besiegt":"entkommen"} · ${num(b.dmg)} / ${num(b.hp)}</span></div><em title="${b.won?"Besiegt":"Entkommen"}">${b.won?"🏆":"💨"}</em></div>`).join("")}</section>`;
-  setView(h + `</div>`);
+  if (hist.length) h += `<section data-part="kampf" class="card s12 x6 reveal"><h3>📜 Letzte Kämpfe</h3>${hist.map(b=>`<div class="xrow" style="cursor:default"><div class="bicon sm ${hasImg(`boss_${b.id}.webp`)?"img":""}">${bossIcon(b)}</div><div><b>${esc(b.name)}</b><span>${fdate(new Date(b.to+"T12:00"))} · ${b.won?"besiegt":"entkommen"} · ${num(b.dmg)} / ${num(b.hp)}</span></div><em title="${b.won?"Besiegt":"Entkommen"}">${b.won?"🏆":"💨"}</em></div>`).join("")}</section>`;
+  setView(keepPart(h + `</div>`, pt));
   clearInterval(S._pti); S._pti = setInterval(()=>{ const b = document.querySelector(".pethero .pbub"); if (!b || curRoute() !== "begleiter"){ clearInterval(S._pti); return; } S._pl = (S._pl||0) + 1; b.textContent = petBubble(p); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop"); }, 9000);
   setTimeout(()=>{ const evo = petEvolutionCheck() || petLastHit();
     if (!evo && g.boss.week){ const f = document.querySelector(".pethero .pwrap"); if (f){ f.classList.add("lunge"); setTimeout(()=>f.classList.remove("lunge"), 900); }
@@ -4859,10 +4868,18 @@ function duoMeet(p){
 
 /* ================= Wir zwei ================= */
 S.fr = S.fr || (store.get("gr_fr", null) || "duo");
+// Aufräumen (Thread 7): jede Karte hat einen Teil – Zuhause (duo), Zusammen (zus), Vergleich (vgl)
+function keepPart(h, part){
+  const t = document.createElement("template"); t.innerHTML = h;
+  t.content.querySelectorAll("[data-part]").forEach(el=>{ if (el.dataset.part !== part) el.remove(); });
+  return t.innerHTML;
+}
+function captureView(fn, ...a){ const o = setView; let out = ""; setView = x => { out = x; }; try { fn(...a); } finally { setView = o; } return out; }
 function friendSeg(){
   const p = S.data.partner, adv = feat("advent") && adventSeason();
   if (S.fr === "advent" && !adv) S.fr = "duo";
-  const T = [["duo","Wir"],["plaene","Pläne"],["steam","Freunde"],...(adv ? [["advent","Advent"]] : [])];
+  if (S.fr === "plaene") S.fr = "zus"; if (S.fr === "steam") S.fr = "vgl";   // alte Reiter/Links
+  const T = [["duo","Zuhause"],["zus","Zusammen"],["vgl","Vergleich"],...(adv ? [["advent","Advent"]] : [])];
   return `<div class="seg">${T.map(([k,l])=>`<button class="${S.fr===k?"on":""}" onclick="S.fr='${k}';store.set('gr_fr','${k}');route()">${k==="advent"?`<span class="tmp"></span>`:""}${l}</button>`).join("")}</div>`;
 }
 function myDuoRows(){
@@ -5027,7 +5044,7 @@ function renderDuo(head){
   const scopes = [["week","Woche"],["month","Monat"],["year",String(D.yr)],["all","Gesamt"]];
   const yrStr = String(D.yr), season = new Date().getMonth() === 11 || new Date().getMonth() === 0;
   let h = head + `<div class="bento">
-    <section class="card s12 x8 duohero reveal"><h3>💞 Wir zwei ${qi("duo")}</h3>
+    <section data-part="duo" class="card s12 x8 duohero reveal"><h3>💞 Wir zwei ${qi("duo")}</h3>
       ${live}
       <div class="duotop">
         <div class="duop">${crown===0?`<span class="crown" title="Monatskrone">👑</span>`:""}${duoAv(myAv, meName, "me")}${(()=>{ const q = S.data.pet && petActive(); return q ? `<img class="duopet" src="${petSrc(q.sp, q.stage)}" alt="">` : ""; })()}<b class="me">${esc(meName)}</b></div>
@@ -5043,17 +5060,17 @@ function renderDuo(head){
       <p class="help duolead">${lead}${crown>=0?` · 👑 Monatskrone: ${esc(crown?p.name:meName)}`:""}</p>
       <button class="btn duostory" onclick="startDuoStory()">${season?"🎁":"✨"} Unser Jahr ${yrStr} ansehen</button>
     </section>
-    <section class="card s12 x4 reveal greets"><h3>💌 Grüße</h3><div id="greetBox"></div></section></div><div class="mcols">` + (homeCard() || duoMeet(p));
+    <section data-part="duo" class="card s12 x4 reveal greets"><h3>💌 Grüße</h3><div id="greetBox"></div></section></div><div class="mcols">` + `<div data-part="duo" style="display:contents">${homeCard() || duoMeet(p)}</div>`;
   // Gemeinsame Abende
   const ev = duoEvenings(p);
-  if (ev) h += `<section class="card s12 x5 reveal"><h3>🛋️ Gemeinsame Abende ${qi("evenings")}</h3>
+  if (ev) h += `<section data-part="zus" class="card s12 x5 reveal"><h3>🛋️ Gemeinsame Abende ${qi("evenings")}</h3>
     ${ev.n ? `<div class="stat3" style="grid-template-columns:1fr 1fr"><div class="tile"><small>Abende</small><b data-count="${ev.n}">${ev.n}</b><span>zusammen gezockt</span></div>
       <div class="tile"><small>Zusammen</small><b>${hrs(ev.min)}</b><span>gleichzeitig im Spiel</span></div></div>
       <p style="margin:12px 0 0">${ev.top ? `Am liebsten zusammen: <b>${esc((mine.get(ev.top[0])||theirs.get(ev.top[0])||{}).t || ev.top[0])}</b>. ` : ""}Zuletzt am ${new Date(ev.list[0].day+"T12:00").toLocaleDateString("de-DE",{weekday:"long", day:"numeric", month:"long"})}${ev.best && ev.best.min >= 60 ? `, euer längster Abend: ${hrs(ev.best.min)}` : ""}.</p>`
     : `<p class="help" style="margin:0">Sobald ihr gleichzeitig dasselbe Spiel spielt, zählt es hier als gemeinsamer Abend – automatisch, ab mindestens 15 Minuten.</p>`}</section>`;
   // Neuigkeiten
   const news = (p.news||[]).filter(n=>NEWS_ICON[n[0]]).slice(0,6);
-  if (news.length) h += `<section class="card s12 ${ev?"x7":""} reveal fold ${duoShut("news")?"shut":""}" data-f="news">${foldH("news", `📰 Neues von ${esc(p.name)}`)}
+  if (news.length) h += `<section data-part="duo" class="card s12 reveal fold ${duoShut("news")?"shut":""}" data-f="news">${foldH("news", `📰 Neues von ${esc(p.name)}`)}
     <div class="fbody">${news.map(n=>{ const [ic, tx] = NEWS_ICON[n[0]], g = (mine.get(n[1])||{}).g;
       return `<div class="nrow2"><span class="nic">${ic}</span><div><b>${tx.replace("%t", `<span>${esc(n[2])}</span>`)}</b><small>${relT(Date.parse(n[3])/1000)}</small></div>
         ${p.topic && ["done","full","tierS"].includes(n[0]) ? `<button class="chip" onclick="sendGreet('👏 Glückwunsch zu ${esc(n[2]).replace(/'/g,"")}!', this)">👏</button>` : ""}</div>`; }).join("")}</div></section>`;
@@ -5063,7 +5080,7 @@ function renderDuo(head){
     const last8 = weeks.slice(-8), mx = Math.max(1, ...last8.flatMap(w=>[w[1],w[2]]));
     const st = streak.who === null ? "" : `<b>${esc(streak.who ? p.name : meName)}</b> ${streak.n > 1 ? `gewinnt die Woche ${streak.n}× in Folge` : "hat letzte Woche gewonnen"}`;
     const [wa, wb] = tot.week, wlead = wa === wb ? -1 : wa > wb ? 0 : 1;
-    duelH = `<section class="card reveal wduelh"><div class="eyebrow">⚔️ Wochen-Duell · KW ${kw(new Date())}</div>
+    duelH = `<section data-part="zus" class="card reveal wduelh"><div class="eyebrow">⚔️ Wochen-Duell · KW ${kw(new Date())}</div>
       <div class="wdbig"><div class="me ${wlead===0?"lead":""}"><small>${esc(meName)}${wlead===0?" 👑":""}</small><b data-count="${wa >= 600 ? Math.round(wa/60) : Math.round(wa/6)/10}" data-dec="${wa >= 600 ? 0 : 1}">0</b><span>Std</span></div>
         <em>VS</em><div class="pa ${wlead===1?"lead":""}"><small>${esc(p.name)}${wlead===1?" 👑":""}</small><b data-count="${wb >= 600 ? Math.round(wb/60) : Math.round(wb/6)/10}" data-dec="${wb >= 600 ? 0 : 1}">0</b><span>Std</span></div></div>
       <div class="wdbar"><i class="me" style="width:${wa+wb ? wa/(wa+wb)*100 : 50}%"></i><i class="pa"></i></div>
@@ -5072,7 +5089,7 @@ function renderDuo(head){
       <p class="help" style="margin-bottom:0"><span class="lg me"></span>${esc(meName)} <span class="lg pa"></span>${esc(p.name)}</p></section>`;
   }
   // Match + DNA
-  h += `<section class="card s12 x5 reveal duomatch"><h3>🧩 Gaming-Match ${qi("match")}</h3>
+  h += `<section data-part="vgl" class="card s12 reveal duomatch"><h3>🧩 Gaming-Match ${qi("match")}</h3>
       <div class="mring" style="--p:${match.pct}"><div><b>${match.pct}</b><small>%</small></div></div>
       <div class="mtxt">${matchText(match.pct)}</div>
       <p class="help" style="text-align:center;margin:4px 0 0">${both.length} gemeinsam gespielte Spiele${both[0]?` · Liebling: <b>${esc(both[0][0].t)}</b>`:""}</p>
@@ -5084,7 +5101,7 @@ function renderDuo(head){
   if (tk.length){
     const ord = "SABCDF", rows = tk.map(k=>({k, a:tm[k], b:tp[k], d:Math.abs(ord.indexOf(tm[k])-ord.indexOf(tp[k])), g:(mine.get(k)||{}).g, t:(mine.get(k)||{}).t || (theirs.get(k)||{}).t})).sort((x,y)=>x.d-y.d || ord.indexOf(x.a)-ord.indexOf(y.a));
     const agree = rows.filter(r=>r.d===0).length;
-    h += `<section class="card reveal fold ${duoShut("tier")?"shut":""}" data-f="tier">${foldH("tier", "🏆 Tier-Listen", ` <span class="h3s">einig bei ${agree} von ${rows.length}</span>`)}<div class="fbody"><div class="tcmp">
+    h += `<section data-part="vgl" class="card reveal fold ${duoShut("tier")?"shut":""}" data-f="tier">${foldH("tier", "🏆 Tier-Listen", ` <span class="h3s">einig bei ${agree} von ${rows.length}</span>`)}<div class="fbody"><div class="tcmp">
       ${rows.slice(0,10).map(r=>`<div class="tcrow" ${r.g?`onclick="openGame('${esc(r.k)}')"`:""}><div class="poster">${r.g?img(r.g.covers,r.t):ph(r.t||"")}</div><b>${esc(r.t||r.k)}</b>
         <span class="tier t${r.a}">${r.a}</span><span class="tier t${r.b} pa">${r.b}</span><small>${r.d===0?"💞 einig":r.d>=2?"🔥 Diskussionsstoff":"fast einig"}</small></div>`).join("")}</div>
       <p class="help" style="margin-bottom:0"><span class="lg me"></span>${esc(meName)} <span class="lg pa"></span>${esc(p.name)}</p></div></section>`;
@@ -5096,7 +5113,7 @@ function renderDuo(head){
       : so==="close" ? Math.abs(u[0].m-u[1].m)/(u[0].m+u[1].m) - Math.abs(v[0].m-v[1].m)/(v[0].m+v[1].m) : (v[0].m+v[1].m)-(u[0].m+u[1].m));
     const list = all ? sorted.slice(0,40) : sorted.slice(0,6);
     const sorts = [["sum","Zusammen am meisten"],["me",`${meName} führt`],["pa",`${p.name} führt`],["close","Knappste Duelle"]];
-    h += `<section class="card reveal fold ${duoShut("both")?"shut":""}" data-f="both">${foldH("both", "🤝 Beide gespielt", ` <span class="h3s">${both.length} Spiele</span>`)}<div class="fbody">
+    h += `<section data-part="vgl" class="card reveal fold ${duoShut("both")?"shut":""}" data-f="both">${foldH("both", "🤝 Beide gespielt", ` <span class="h3s">${both.length} Spiele</span>`)}<div class="fbody">
       <div class="chips" style="margin:0 0 10px;flex-wrap:wrap">${sorts.map(([k,l])=>`<button class="chip ${so===k?"on":""}" onclick="S.duoSort='${k}';quietRoute()">${esc(l)}</button>`).join("")}</div>
       <div class="bgrid">${list.map(([x,y])=>{ const t = x.m + y.m || 1, sh = x.m / t * 100, close = Math.abs(x.m - y.m) / t < .1;
         return `<div class="brow" onclick="openGame('${esc(x.k)}')"><div class="poster">${img(x.g.covers,x.t)}</div><div class="bm">
@@ -5110,12 +5127,15 @@ function renderDuo(head){
   const tips = [...theirs.values()].filter(x=>x.m>=600 && !(mine.get(x.k)||{}).m).sort((u,v)=>v.m-u.m).slice(0,8);
   const cov = c => c ? `<img loading="lazy" src="${esc(c)}" alt="" onerror="this.remove()">` : "";
   const half = coop.length && tips.length ? "x6" : "x12";
-  if (coop.length) h += `<section class="card s12 ${half} reveal fold ${duoShut("coop")?"shut":""}" data-f="coop">${foldH("coop", `🎮 Zusammen spielen? ${qi("coop")}`)}<div class="fbody"><p class="help" style="margin-top:0">Ihr habt beide – und es hat Mehrspieler oder Koop:</p>
+  if (coop.length) h += `<section data-part="vgl" class="card s12 ${half} reveal fold ${duoShut("coop")?"shut":""}" data-f="coop">${foldH("coop", `🎮 Zusammen spielen? ${qi("coop")}`)}<div class="fbody"><p class="help" style="margin-top:0">Ihr habt beide – und es hat Mehrspieler oder Koop:</p>
       ${coop.map(([x,y])=>gRow(x.g, x.g.critic?mcBadge(x.g.critic):"", `${esc(meName)} ${hrs(x.m)} · ${esc(p.name)} ${hrs(y.m)}`)).join("")}</div></section>`;
-  if (tips.length) h += `<section class="card s12 ${half} reveal fold ${duoShut("tips")?"shut":""}" data-f="tips">${foldH("tips", `💡 Tipps von ${esc(p.name)}`)}<div class="fbody"><p class="help" style="margin-top:0">Spielt ${esc(p.name)} viel – du noch gar nicht:</p>
+  if (tips.length) h += `<section data-part="vgl" class="card s12 ${half} reveal fold ${duoShut("tips")?"shut":""}" data-f="tips">${foldH("tips", `💡 Tipps von ${esc(p.name)}`)}<div class="fbody"><p class="help" style="margin-top:0">Spielt ${esc(p.name)} viel – du noch gar nicht:</p>
       ${tips.map(x=>{ const own = (mine.get(x.k)||{}).own, g = (mine.get(x.k)||{}).g;
         return `<div class="xrow" ${g?`onclick="openGame('${esc(x.k)}')"`:`style="cursor:default"`}><div class="poster">${g?img(g.covers,x.t):x.c?cov(x.c)+ph(x.t):ph(x.t)}</div><div><b>${esc(x.t)}</b><span>${esc(p.name)}: ${hrs(x.m)}${own?" · hast du schon":""}</span></div>
           <em>${!own && x.a ? `<a class="chip" href="https://store.steampowered.com/app/${esc(x.a)}/" target="_blank" rel="noopener" onclick="event.stopPropagation()">Steam ↗</a>` : ""}</em></div>`; }).join("")}</div></section>`;
+  h = keepPart(h, S.fr || "duo");
+  if (S.fr === "zus") h += `</div>` + captureView(renderPlans, "") + `<div>`;
+  if (S.fr === "vgl") h += `</div>` + captureView(renderSteamFriends) + `<div>`;
   setView(h + `</div><p class="help" style="text-align:center;margin-top:14px">Stand ${esc(p.name)}: ${p.at?new Date(p.at).toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"}):"–"} · Spielstand alle 5–10 Min, Grüße sofort</p>`);
   duoGreetBox(); pollGreets();
 }
@@ -5220,10 +5240,16 @@ function renderPlans(head){
 function renderFriends(){
   const list = friendList(), fr = (S.data.steam||{}).friends || [];
   const frc = [...new Set(((S.data.steam||{}).friends||[]).flatMap(f=>(f.tops||[]).slice(0,2).map(t=>t[2])).filter(Boolean))].slice(0,18);
-  if (S.fr === "duo") return renderDuo(duoHead() + friendSeg());
-  if (S.fr === "plaene") return renderPlans(duoHead() + friendSeg());
+  if (S.fr === "plaene") S.fr = "zus"; if (S.fr === "steam") S.fr = "vgl";
+  if (!S.data.partner && S.fr === "zus") return renderPlans(duoHead() + friendSeg());   // ohne Partner: Pläne trotzdem nutzbar
+  if (!S.data.partner && S.fr === "vgl") return renderSteamFriends(duoHead() + friendSeg());
+  if (["duo", "zus", "vgl"].includes(S.fr)) return renderDuo(duoHead() + friendSeg());
   if (S.fr === "advent") return renderAdventTab(duoHead() + friendSeg());
-  let h = avatarHead(friendList().filter(f=>!f.me), `${((S.data.steam||{}).friends||[]).length} mit öffentlichem Profil`) + friendSeg();
+  return renderSteamFriends(avatarHead(friendList().filter(f=>!f.me), `${((S.data.steam||{}).friends||[]).length} mit öffentlichem Profil`) + friendSeg());
+}
+function renderSteamFriends(head = ""){
+  const list = friendList(), fr = (S.data.steam||{}).friends || [];
+  let h = head + (head ? "" : `<div class="secttl" style="margin:18px 0 8px">Steam-Freunde</div>`);
   if (!fr.length){ setView(h + `<div class="card hero" style="min-height:240px"><div class="mid">Noch keine Freunde geladen.</div>
     <div class="sub">Dafür brauchst du den Steam-API-Key und den Haken „Steam-Erfolge, Wunschliste, Preise und Freunde laden“ in den Einstellungen. Freunde mit privatem Profil bleiben unsichtbar.</div></div>`); return; }
   const rank = list.findIndex(f=>f.me)+1, me = list[rank-1], others = list.filter(f=>!f.me);
