@@ -4571,6 +4571,12 @@ function localRewards(){
     list.push(t[2]); out.push(t[2]);
     (P.loot = P.loot || []).push({kind:t[1], val:t[2], why:`Adventskalender, ${n}. Türchen`, d:k, pending:1});
   }
+  // Feste nach festen Regeln (wie im Server): Silvester (Hut + Raum), eigener Geburtstag (Party-Hut)
+  const st0 = (P.pets||[]).map(p=>p.start).filter(Boolean).sort()[0] || T;   // wie im Server: ab dem ersten Begleiter
+  const y = T.slice(0, 4), give = (kind, val, why, d) => { const list = U[kind] = U[kind] || [];
+    if (!list.includes(val) && d <= T && d >= st0){ list.push(val); out.push(val); (P.loot = P.loot || []).push({kind, val, why, d, pending:1}); } };
+  give("acc", "silvester", `Silvester ${y}`, `${y}-12-31`); give("hab", "silvester", `Silvester ${y}`, `${y}-12-31`);
+  const bd = String(((S.data.dates||{}).me) || ""); if (/^\d\d-\d\d$/.test(bd)) give("acc", "party", `Geburtstag ${y}`, `${y}-${bd}`);
   P.pending = [...new Set([...(P.pending||[]), ...out])];
   return out;
 }
@@ -4755,7 +4761,10 @@ function renderPet(){
   const pa = S.data.partner, visit = pa && pa.pet && pa.pet.stage && duoLive(pa).length && (S.data.playing||[]).length;
   const T = P.today || {}, parts = Object.entries(T.parts||{}).filter(([,v])=>v>0), rews = T.rewards||[];
   const oldBoss = b => b ? bseen[b.kind + b.from + b.id] : null;
-  let h = head + `<div class="bento">
+  // Handy: ehrlich sagen, was ohne PC sofort geht und was der PC später nachrechnet
+  const pcAge = CLOUD && S.data.last_sync ? (Date.now() - Date.parse(S.data.last_sync)) / 3600e3 : 0;
+  const pcNote = pcAge > 6 ? `<div class="card reveal" style="padding:12px 16px;margin-bottom:12px"><small class="help" style="margin:0">🖥️ Dein PC war ${pcAge > 48 ? `seit ${Math.round(pcAge/24)} Tagen` : `seit ${Math.round(pcAge)} Std`} nicht an. Türchen, Anziehen, Ausflüge und Wünsche gehen trotzdem sofort. Spielzeit, Erfahrung, Bosse und Eier rechnet er nach, sobald er wieder läuft.</small></div>` : "";
+  let h = head + pcNote + `<div class="bento">
     <section class="card s12 x8 reveal pethero">
       ${moodBubble(p)}${petStage(p, true, visit ? `<div class="pvisit">${petFig({...pa.pet}, {scale:.5})}<small>${esc(pa.name)}s ${esc(pa.pet.nick || pa.pet.stage_name)} ist zu Besuch</small></div>` : "")}
       ${g.xp ? `<div class="gainf">+${num(g.xp)} Erfahrung</div>` : ""}
@@ -5905,7 +5914,7 @@ window.setTier = async (key, t, reopen=true) => { await saveMeta(key,{tier:t}); 
 async function saveKv(key, value){
   const field = key === "goals" ? "goals" : key === "wrapped" ? "wrapped_archive" : key === "pet" ? "pet_raw" : key;
   if (CLOUD){ const q = edits().filter(e=>!(e.kind==="kv" && e.key===key && !e.sent)); q.push({kind:"kv", key, value, ts:Date.now()}); store.set("gr_edits", q); S.data[field] = value; header(); flushEdits();
-    if (key === "advent" || key === "visits") pushLive();
+    if (["advent", "visits", "wishes", "wish_done", "surprises", "capsule"].includes(key)) pushLive();
     return; }
   await post("/api/kv", {key, value}); S.data[field] = value;
 }
@@ -5955,6 +5964,13 @@ function partnerMerge(base, live){
   for (const k of ["advent_a", "advent_v"]) o[k] = newer ? {...(base[k]||{}), ...(live[k]||{})} : {...(live[k]||{}), ...(base[k]||{})};
   const seen = new Set((base.visits||[]).map(v=>v.id));
   o.visits = [...(base.visits||[]), ...(live.visits||[]).filter(v=>!seen.has(v.id))].sort((a,b)=>(a.at||0)-(b.at||0)).slice(-30);
+  if ("wishes" in live){ const w = new Map((base.wishes||[]).map(x=>[x.id, x]));
+    for (const x of live.wishes||[]) if (!w.has(x.id) || (newer && !w.get(x.id).done) || x.done) w.set(x.id, x);
+    o.wishes = [...w.values()]; o.wish_done = {...(base.wish_done||{}), ...(live.wish_done||{})}; }
+  if ("surprises" in live){ const su = new Map((base.surprises||[]).map(x=>[x.id, x]));
+    for (const x of live.surprises||[]) if (!su.has(x.id) || (x.open && !su.get(x.id).open)) su.set(x.id, x);
+    o.surprises = [...su.values()].sort((a,b)=>(a.at||0)-(b.at||0)).slice(-20); }
+  if (live.capsule && (newer || !base.capsule)) o.capsule = live.capsule;
   o.live_at = live.at; return o;
 }
 async function partnerLive(){
@@ -5976,6 +5992,11 @@ async function pushLive(){
     const A = S.data.advent || {}, ans = A.a || {}, their = new Set(((S.data.partner||{}).advent_ad)||[]);
     const live = {v:1, at: new Date().toISOString(), advent: Object.keys(A.o||{}).sort().slice(-30), advent_ad: Object.keys(ans).sort().slice(-30),
       advent_a: Object.fromEntries(Object.entries(ans).filter(([k])=>their.has(k))), advent_v: A.v || {}, visits: (S.data.visits||[]).slice(-30)};
+    // Wünsche, Umschläge, Zeitkapsel – mit denselben Geheimhaltungs-Regeln wie am PC (Inhalt erst ab dem Termin)
+    const now = new Date().toLocaleString("sv-SE").replace(" ", "T").slice(0, 16), cap = S.data.capsule;
+    live.wishes = S.data.wishes || []; live.wish_done = S.data.wish_done || {};
+    live.surprises = (S.data.surprises||[]).map(x=>{ const op = x.reveal <= now; return {id:x.id, reveal:x.reveal, at:x.at, open:op, title:op?x.title:"", text:op?x.text:""}; }).slice(-20);
+    live.capsule = cap && cap.open ? {sealed:true, open:cap.open, at:cap.at, ...(cap.open <= now.slice(0,10) ? {text:cap.text, sealed:false} : {})} : null;
     const {repo, token, branch} = S.snap.gh, url = `https://api.github.com/repos/${repo}/contents/partner_live.enc`,
       H = {"Authorization":"Bearer "+token, "Accept":"application/vnd.github+json"};
     let sha; try { const r = await fetch(url + "?ref=" + encodeURIComponent(branch||"main") + "&t=" + Date.now(), {headers:H, cache:"no-store"}); if (r.ok) sha = (await r.json()).sha; } catch(e){}
