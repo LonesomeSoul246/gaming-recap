@@ -1811,11 +1811,11 @@ function coverOrder(urls, extra){
 const DEFAULT_BL_STORES = ["Steam","Ubisoft","EA","GOG","Epic Games"];
 /* Kategorien: 13 deutsche Hauptkategorien (Marvin, 5.12.). Gleiche Regeln wie CAT_RULES im Server (Test: unit_cats). */
 const CAT_RULES = [["Shooter", /shooter/], ["Rollenspiel", /role-playing|\brpg\b|rollenspiel/], ["Strategie", /strateg|tactical|\brts\b|\btbs\b|moba|\b4x\b/],
-  ["Simulation", /simulat/], ["Aufbau", /city.?build|management|sandbox|base.?build|colony|aufbau/], ["Survival", /survival/], ["Horror", /horror/],
+  ["Simulation", /simulat/], ["Aufbau", /city.?build|management|base.?build|colony|aufbau/], ["Survival", /survival/], ["Horror", /horror/],
   ["Rennen", /racing|driving|rennen/], ["Sport", /\bsports?\b/], ["Kampf", /fighting|kampf/], ["Gemütlich", /puzzle|casual|card|board|music|quiz|trivia|cozy|family|gemütlich/],
   ["Abenteuer", /adventure|point-and-click|visual novel|exploration|mystery|abenteuer/], ["Action", /action|arcade|hack and slash|beat 'em up|platform|stealth/]];
 const CATS = CAT_RULES.map(c=>c[0]);
-const catsOf = raw => { const r = (raw||[]).map(x=>String(x).toLowerCase()); return CAT_RULES.filter(([, rx])=>r.some(x=>rx.test(x))).map(c=>c[0]); };
+const catsOf = raw => { const r = (raw||[]).map(x=>String(x).toLowerCase()); let c = CAT_RULES.filter(([, rx])=>r.some(x=>rx.test(x))).map(c=>c[0]); if (c.length > 1) c = c.filter(x=>x !== "Action"); return c.slice(0, 3); };
 // Partner mit älterer Version liefert noch englische Genres: auf deutsche Kategorien umrechnen
 const catTotals = o => { const out = {}; for (const [k, v] of Object.entries(o||{})){ const c = CATS.includes(k) ? [k] : catsOf([k]); c.forEach(x=>out[x]=(out[x]||0)+v); } return out; };
 window.editCats = key => {
