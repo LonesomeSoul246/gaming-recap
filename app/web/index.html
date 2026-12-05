@@ -355,7 +355,7 @@ main{max-width:1240px;margin:0 auto;padding:4px 16px 120px}
 .bl-filters{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 14px}
 .bl-filters::-webkit-scrollbar{display:none}
 @media(min-width:1000px){
-  .bl-layout{display:grid;grid-template-columns:330px 1fr;gap:24px;align-items:start}
+  .bl-layout{display:grid;grid-template-columns:330px minmax(0,1fr);gap:24px;align-items:start}
   .bl-aside{position:sticky;top:84px}
   .bl-filters{flex-direction:column;overflow:visible;gap:4px}
   .bl-filters .chip{border-radius:14px;display:flex;justify-content:space-between;background:transparent;border-color:transparent}
@@ -3106,7 +3106,7 @@ function iconizeHeads(){
 /* ---- Töne (leise, ohne Dateien) ---- */
 let AC = null;
 function sfx(kind){
-  if (FXS().nosound) return;
+  if (FXS().nosound || window.__selftest) return;
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume();
     const t0 = AC.currentTime, out = AC.createGain(); out.gain.value = .05; out.connect(AC.destination);
@@ -5951,6 +5951,7 @@ window.setNotPc = async (key, on) => {
 window.setHide = async (key, h) => { await saveMeta(key,{hide:h}); toast(h?"Ausgeblendet":"Wieder sichtbar"); $("#detail").close(); route(); };
 window.setTier = async (key, t, reopen=true) => { await saveMeta(key,{tier:t}); if (reopen && $("#detail").open) openGame(key); if (cur()==="spiele" && S.lib.view==="tier") renderLib(); };
 async function saveKv(key, value){
+  if (window.__selftest) return;   // Rundgang: nur ansehen, nie speichern
   const field = key === "goals" ? "goals" : key === "wrapped" ? "wrapped_archive" : key === "pet" ? "pet_raw" : key;
   if (CLOUD){ const q = edits().filter(e=>!(e.kind==="kv" && e.key===key && !e.sent)); q.push({kind:"kv", key, value, ts:Date.now()}); store.set("gr_edits", q); S.data[field] = value; header(); flushEdits();
     if (["advent", "visits", "wishes", "wish_done", "surprises", "capsule"].includes(key)) pushLive();
@@ -6531,7 +6532,7 @@ async function loadWBox(){
         <span class="help">zuletzt geprüft: ${j.zuletzt_geprueft ? fdate(new Date(j.zuletzt_geprueft)) + ", " + new Date(j.zuletzt_geprueft).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}) : "noch nie"}</span></div>
       ${F.length ? `<ul class="help" style="margin:8px 0 0;padding-left:18px">${F.slice(0,6).map(f=>`<li><b>${esc(f.area)}</b>: ${esc(f.text)}${(f.who||[]).length>1||((f.who||[])[0] && (f.who||[])[0] !== ((S.data||{}).me_name||"Marvin")) ? ` <i>(${esc((f.who||[]).join(", "))})</i>` : ""}</li>`).join("")}${F.length>6?`<li>… und ${F.length-6} weitere</li>`:""}</ul>` : ""}
       <div class="inl" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn ghost small" type="button" onclick="post('/api/waechter/run',{}).then(loadWBox).then(()=>toast('Geprüft'))">Jetzt prüfen</button>
-        <button class="btn ghost small" type="button" onclick="copyWReport()">📋 Bericht für Claude kopieren</button></div>
+        <button class="btn ghost small" type="button" onclick="rundgangJetzt()">🧭 Rundgang jetzt</button><button class="btn ghost small" type="button" onclick="copyWReport()">📋 Bericht für Claude kopieren</button></div>
       <p class="help">Der Bericht liegt auch im Ordner <code>GamingRecap\\berichte</code>. Er enthält keine Keys und keine privaten Texte.</p>`;
   } catch(e){ box.innerHTML = `<p class="help">Bericht nicht abrufbar.</p>`; }
 }
@@ -6593,6 +6594,86 @@ if (CLOUD && "serviceWorker" in navigator){
   });
 }
 nav();
+
+/* ================= Fehler-Wächter: Rundgang (Thread 9) =================
+   Öffnet jede Seite und jeden Reiter und prüft automatisch: kaputte Texte (undefined, NaN, {A} …), Überlauf zur Seite,
+   eigene Bilder, die nicht laden, leere Karten, doppelte Karten auf derselben Seite, schlecht lesbarer Text.
+   PC: in unsichtbaren Fenstern (Handy- und PC-Größe, hell und dunkel), wenn 5 Min. nichts passiert und kein Spiel läuft.
+   Handy: bei jedem Öffnen eine Seite, reihum. Speichert nie etwas. */
+const RG_VIEWS = [["uebersicht",""],["spiele","S.lib.view='grid'"],["backlog",""],["spiele","S.lib.view='wish'"],["begleiter","S.petTab='pet'"],["begleiter","S.petTab='kampf'"],
+  ["begleiter","S.petTab='samm'"],["freunde","S.fr='duo'"],["freunde","S.fr='zus'"],["freunde","S.fr='vgl'"],["freunde","S.fr='advent'"],["statistik","S.stat='act'"],["statistik","S.stat='ach'"],["statistik","S.stat='story'"]];
+const rgLum = c => { const m = String(c).match(/\d+(\.\d+)?/g); if (!m) return null; const [r,g,b] = m.slice(0,3).map(v=>{ v = +v/255; return v <= .03928 ? v/12.92 : Math.pow((v+.055)/1.055, 2.4); }); return .2126*r + .7152*g + .0722*b; };
+function rgBg(el){ while (el && el !== document.documentElement){ const b = getComputedStyle(el).backgroundColor; if (b && !/rgba\(0, 0, 0, 0\)|transparent/.test(b)) { const a = b.match(/rgba\([^)]*,\s*([\d.]+)\)/); if (!a || +a[1] > .6) return b; } el = el.parentElement; } return getComputedStyle(document.body).backgroundColor; }
+function rgCheck(name){
+  const F = [], v = $("#view"); if (!v) return F;
+  const W = document.documentElement.clientWidth;
+  const ov = document.documentElement.scrollWidth - W; if (ov > 1) F.push(`${name}: Seite ist ${ov}px zu breit`);
+  const txt = v.innerText || "";
+  for (const bad of ["undefined", "NaN", "[object Object]", "{A}", "{B}", "{TA}", "{TB}", "null Std"]) if (txt.includes(bad)) F.push(`${name}: Text enthält „${bad}“`);
+  v.querySelectorAll("img").forEach(im=>{ const src = im.getAttribute("src")||""; if (/pets\//.test(src) && im.complete && !im.naturalWidth) F.push(`${name}: Bild fehlt ${src.split("/").pop()}`); });
+  const titles = {};
+  v.querySelectorAll("section").forEach(sec=>{
+    const t = (sec.querySelector("h3")||{}).textContent; if (t){ const k = t.replace(/\s+/g," ").trim().slice(0,40); titles[k] = (titles[k]||0) + 1; }
+    if (!sec.innerText.trim() && !sec.querySelector("img,svg,canvas")) F.push(`${name}: leere Karte`);
+    const r = sec.getBoundingClientRect(); if (r.width && r.right > W + 2) F.push(`${name}: Karte „${(t||"").trim().slice(0,30)}“ ragt rechts heraus`);
+  });
+  Object.entries(titles).forEach(([k,n])=>{ if (n > 1) F.push(`${name}: Karte „${k}“ steht ${n}× auf der Seite`); });
+  let low = 0; v.querySelectorAll("h3, p, b").forEach(el=>{ if (low > 2 || !el.offsetParent || !el.textContent.trim()) return;
+    for (let x = el; x && x !== v; x = x.parentElement){ const cs = getComputedStyle(x); if (cs.backgroundImage !== "none" || /clip|text/.test(cs.webkitBackgroundClip||"")) return; }   // auf Bildern/Verläufen nicht messbar
+    const a = rgLum(getComputedStyle(el).color), b = rgLum(rgBg(el)); if (a == null || b == null) return;
+    const cr = (Math.max(a,b) + .05) / (Math.min(a,b) + .05); if (cr < 2.2){ low++; F.push(`${name}: schlecht lesbar „${el.textContent.trim().slice(0,30)}“ (Kontrast ${cr.toFixed(1)})`); } });
+  return F;
+}
+async function rgRun(views){
+  const out = [], wait = ms => new Promise(r=>setTimeout(r, ms));
+  for (const [r, pre] of views){
+    try { if (pre) eval(pre); if (r === "freunde" && pre.includes("advent") && !(feat("advent") && adventSeason())) continue;
+      location.hash = "#/" + r; route(); await wait(900);
+      out.push(...rgCheck(`${r}${pre ? " · " + pre.split("=")[1].replace(/'/g,"") : ""}`)); }
+    catch(e){ out.push(`${r}: Fehler beim Anzeigen – ${e.message}`); }
+  }
+  return out;
+}
+// Unsichtbares Rundgang-Fenster (?selbsttest=375x812&hell=1): läuft durch und meldet an das Hauptfenster
+if (/[?&]selbsttest=/.test(location.search)){
+  window.__selftest = 1;
+  const light = /[?&]hell=1/.test(location.search), size = (location.search.match(/selbsttest=([\dx]+)/)||[])[1] || "";
+  (async () => { for (let i = 0; i < 60 && !(S.data && S.groups && S.groups.length); i++) await new Promise(r=>setTimeout(r, 500));
+    S.data.fx = {...(S.data.fx||{}), light, nosound:1, noeffects:1}; try { applyFx(); } catch(e){}
+    const F = await rgRun(RG_VIEWS);
+    parent.postMessage({rundgang:1, size, light, finds:F}, location.origin); })();
+}
+async function rundgangPc(force){
+  if (!LOCAL || window.__selftest || S._rgBusy) return;
+  if (!force && (S.data.playing||[]).length) return;
+  S._rgBusy = 1;
+  const runs = [["375x812",0],["375x812",1],["1280x800",0],["1280x800",1]], res = [];
+  for (const [sz, li] of runs){
+    const [w, h] = sz.split("x").map(Number), f = document.createElement("iframe");
+    f.style.cssText = `position:fixed;left:-${w+50}px;top:0;width:${w}px;height:${h}px;border:0;visibility:hidden`;
+    const got = new Promise(ok => { const fn = e => { if (e.data && e.data.rundgang && e.source === f.contentWindow){ removeEventListener("message", fn); ok(e.data); } };
+      addEventListener("message", fn); setTimeout(()=>{ removeEventListener("message", fn); ok({size:sz, light:li, finds:["Rundgang hat nicht geantwortet"]}); }, 120000); });
+    f.src = `/?selbsttest=${sz}&hell=${li}`; document.body.appendChild(f);
+    res.push(await got); f.remove();
+    if (!force && (S.data.playing||[]).length) break;   // Spiel gestartet: aufhören
+  }
+  S._rgBusy = 0;
+  try { await post("/api/rundgang", {runs: res}); } catch(e){}
+  return res;
+}
+window.rundgangJetzt = async () => { toast("Rundgang läuft – dauert etwa eine Minute"); await rundgangPc(true); toast("Rundgang fertig"); if ($("#wBox")) loadWBox(); };
+// PC: einmal am Tag, wenn 5 Min. nichts angeklickt wurde und kein Spiel läuft
+if (LOCAL && !/[?&]selbsttest=/.test(location.search)){
+  let idleT = Date.now(); ["pointerdown","keydown","wheel","touchstart"].forEach(ev=>addEventListener(ev, ()=>{ idleT = Date.now(); }, {passive:true}));
+  setInterval(()=>{ if (Date.now() - idleT < 5*60e3) return;
+    if (store.get("gr_rg_day", "") === todayIso() || !S.data) return;
+    store.set("gr_rg_day", todayIso()); rundgangPc(false); }, 60e3);
+}
+// Handy: bei jedem Öffnen eine Seite reihum prüfen, Funde gehen mit dem nächsten Abgleich zum PC
+// (prüft nur die Seite, die gerade offen ist – springt nie woanders hin)
+if (CLOUD) setTimeout(() => { try { if (!S.data) return;
+  rgCheck((location.hash || "#/uebersicht").slice(2)).slice(0, 5).forEach(x=>wReport("Oberfläche", x, "Handy " + innerWidth + "px")); } catch(e){} }, 20000);
+
 load();
 // Handy: beim Zurückkehren in die App und alle 3 Min. still nach neuen Daten schauen
 if (CLOUD){

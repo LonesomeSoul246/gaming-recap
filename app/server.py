@@ -4423,6 +4423,40 @@ def waechter_run(cfg, force=False):
     return rep
 
 
+def rundgang_save(runs):
+    """Rundgang-Ergebnis merken: Funde in den Wächter (gleiche Funde zusammengefasst), behobene als behoben,
+    Textdatei berichte/rundgang.txt mit Schlusszeile ERGEBNIS RUNDGANG: OK / PRÜFEN."""
+    lines, seen, n = [f"Rundgang {now_iso()}"], set(), 0
+    for r in runs[:8]:
+        if not isinstance(r, dict):
+            continue
+        tag = f"{r.get('size') or '?'} {'hell' if r.get('light') else 'dunkel'}"
+        finds = [str(x) for x in (r.get("finds") or [])][:80]
+        lines.append(f"\n[{tag}] {len(finds)} Funde")
+        for x in finds:
+            lines.append("  - " + w_scrub(x))
+            fp = wlog("Oberfläche", x, tag, sev="gelb")
+            seen.add(fp)
+            n += 1
+    with _w_lock:
+        W = kv_get("waechter", {}) or {}
+        for k, f in W.items():
+            if k in seen:
+                f["src"] = "rundgang"
+            elif f.get("src") == "rundgang" and not f.get("fixed"):
+                f["fixed"] = now_iso()
+        kv_set("waechter", W)
+    lines.append(f"\nERGEBNIS RUNDGANG: {'OK' if not n else 'PRÜFEN'}")
+    kv_set("rundgang", {"at": now_iso(), "finds": n})
+    try:
+        os.makedirs(REPORT_DIR, exist_ok=True)
+        with open(os.path.join(REPORT_DIR, "rundgang.txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    except OSError:
+        pass
+    return {"finds": n}
+
+
 def waechter_report(cfg=None):
     """Gesamtbericht (Markdown für Claude + JSON). Ampel nach dem schlimmsten offenen Fund.
     Bereiche ohne Prüfung zählen nie als grün."""
@@ -4447,7 +4481,7 @@ def waechter_report(cfg=None):
     j = {"erstellt": gen, "version": VERSION, "release": updater.local_release(BASE, VERSION), "ampel": ampel,
          "zuletzt_geprueft": kv_get("waechter_at", None), "bereiche": st, "funde": funde[:200]}
     L = [f"# Gaming Recap – Fehler-Bericht", "", f"Erstellt: {gen} · Version {VERSION} ({j['release']}) · Ampel: **{ampel.upper()}**",
-         f"Zuletzt geprüft: {j['zuletzt_geprueft'] or 'noch nie'}", "", "## Bereiche", ""]
+         f"Zuletzt geprüft: {j['zuletzt_geprueft'] or 'noch nie'} · Letzter Rundgang: {(kv_get('rundgang', None) or {}).get('at') or 'noch nie'}", "", "## Bereiche", ""]
     L += [f"- {a}: {'geprüft, ok' if s == 'ok' else 'geprüft, Funde'}" for a, s in sorted(st.items())] or ["- noch nicht geprüft"]
     for title, items in (("Offen", [f for f in open_ if f["sev"] != "info"]), ("Hinweise", [f for f in open_ if f["sev"] == "info"]),
                          ("Behoben (letzte 14 Tage)", [f for f in funde if f.get("fixed") and f["fixed"] >= (dt.date.today() - dt.timedelta(days=14)).isoformat()])):
@@ -5160,7 +5194,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")   # Rundgang läuft in einem eigenen Fenster derselben App; fremde Seiten bleiben gesperrt
         self.end_headers()
         self.wfile.write(body)
 
@@ -5431,6 +5465,10 @@ class Handler(BaseHTTPRequestHandler):
             if _clientlog["n"] <= 60:
                 wlog(body.get("area") or "App", body.get("text") or "", body.get("where") or "", device="PC" if self._local() else "Handy (WLAN)")
             return self._send(200, {"ok": True})
+        if path == "/api/rundgang":   # Ergebnis des Oberflächen-Rundgangs aus der App
+            if not self._local():
+                return self._send(403, {"error": "Nur am PC"})
+            return self._send(200, rundgang_save(body.get("runs") or []))
         if path == "/api/waechter/run":
             if not self._local():
                 return self._send(403, {"error": "Nur am PC"})
