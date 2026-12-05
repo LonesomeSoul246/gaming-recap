@@ -1800,7 +1800,7 @@ function autoStatus(g){
   const mp = ft.some(x=>/multi|online|pvp|mmo/.test(x)), sp = ft.some(x=>/single|einzel/.test(x));
   if ((mp && !sp) || g.genres.some(x=>/battle royale|mmo/i.test(x))) return "endlos";
   if (c && /play|spiel/.test(c)) return "angefangen";
-  return g.pcMinutes > 0 ? "angefangen" : "ungespielt";
+  return (g.pc ? g.pcMinutes : g.minutes) > 0 ? "angefangen" : "ungespielt";   // Konsolen-Spiele: Konsolen-Zeit zählt
 }
 function coverOrder(urls, extra){
   // Playnite-Cover (nur am PC erreichbar) > Steam > IGDB > Plattform-Bild
@@ -1836,7 +1836,8 @@ function buildGroups(){
       if (r.installed) g.installed = true;
       if (r.completion && !g.completion) g.completion = r.completion;
     }
-    if (r.device !== "PC") g.consoleMin = (g.consoleMin||0) + mins;
+    if (r.device !== "PC"){ g.consoleMin = (g.consoleMin||0) + mins;
+      (r.genres||[]).forEach(x=>g.genres.add(x)); (r.features||[]).forEach(x=>g.features.add(x)); }   // Kategorien auch von Konsolen-Einträgen
     const l = pdate(r.last_played); if (l && (!g.last || l > g.last)) g.last = l;
     const f = pdate(r.first_played); if (f && (!g.first || f < g.first)) g.first = f;
   }
@@ -3821,7 +3822,7 @@ const notPc = g => !!((S.data||{}).notpc||{})[g.key];
 const consoleOnly = g => notPc(g) || (!g.pcMinutes && (g.consoleMin||0) > 0);
 // Backlog: Standard nur PC, per Schalter alle Plattformen (Marvin, 5.12.)
 S.blAll = store.get("gr_bl_all", 0);
-const blGames = () => S.groups.filter(g=>!g.hidden && g.owned && (S.blAll || g.pc && !consoleOnly(g)));
+const blGames = () => S.groups.filter(g=>S.blAll ? (g.pc ? g.owned && !g.hidden : g.minutes > 0 || g.recs.some(r=>r.owned !== false)) : g.pc && !g.hidden && g.owned && !consoleOnly(g));
 window.setBlAll = v => { S.blAll = v ? 1 : 0; store.set("gr_bl_all", S.blAll); route(); };
 function platChips(g){
   const seen = new Map();
