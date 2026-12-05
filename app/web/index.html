@@ -1952,7 +1952,11 @@ function nav(){
 function route(){
   nav();
   if (!S.data) return;
-  const v = $("#view"), same = S.rendered === cur();
+  const v = $("#view"), sk = [cur(), S.fr, S.petTab, S.stat, S.advTab, (S.lib||{}).view].join("|");
+  // Neuer Unter-Reiter (z. B. Begleiter › Kämpfe): wie ein Seitenwechsel einblenden statt ruckelig umzubauen
+  if (S.rendered === cur() && S._sk && S._sk !== sk && !S.quiet) S.rendered = null;
+  S._sk = sk;
+  const same = S.rendered === cur();
   if (!S.quiet && !same && v){ v.classList.remove("pg"); void v.offsetWidth; v.classList.add("pg"); }
   ({uebersicht:renderOverview, spiele:renderLib, backlog:renderBacklog, statistik:renderStats, aktivitaet:renderStats, freunde:renderFriends, begleiter:renderPet, wrapped:renderWrapped})[cur()]();
   S.rendered = cur();
@@ -4442,7 +4446,10 @@ const PET_HEAD = {"brasu":[[35,32,57,55],[28,43,60,37],[20,50,68,30]],"neruma":[
   "autumo":[[27,38,55,34],[32,40,55,34],[30,35,48,28]],"frostius":[[35,12,32,48],[35,18,35,36],[40,25,37,28]]};
 // sichtbare Figur je Bild (Breite, Höhe als Anteil) – damit spätere Stufen nicht kleiner wirken, nur weil sie breiter sind
 const PET_BOX = {"brasu_1":[0.917,0.779],"brasu_2":[0.918,0.667],"brasu_3":[0.92,0.554],"neruma_1":[0.921,0.537],"neruma_2":[0.92,0.545],"neruma_3":[0.925,0.442],"moselle_1":[0.925,0.883],"moselle_2":[0.921,0.779],"moselle_3":[0.922,0.462],"crysto_1":[0.917,0.796],"crysto_2":[0.921,0.61],"crysto_3":[0.921,0.543],"nocti_1":[0.925,0.654],"nocti_2":[0.922,0.504],"nocti_3":[0.92,0.526],"koppla_1":[0.917,0.5],"koppla_2":[0.92,0.515],"koppla_3":[0.922,0.419],"frostel_1":[0.925,0.604],"frostel_2":[0.92,0.616],"frostel_3":[0.922,0.508],"bluma_1":[0.8,0.929],"bluma_2":[0.92,0.708],"bluma_3":[0.922,0.461],"sola_1":[0.921,0.925],"sola_2":[0.921,0.662],"sola_3":[0.922,0.394],"herzi_1":[0.921,0.779],"herzi_2":[0.923,0.664],"herzi_3":[0.925,0.433],"tavik_1":[0.825,0.929],"tavik_2":[0.933,0.896],"tavik_3":[0.925,0.687],"kairo_1":[0.912,0.925],"kairo_2":[0.925,0.778],"kairo_3":[0.922,0.833],"vexa_1":[0.921,0.692],"vexa_2":[0.925,0.642],"vexa_3":[0.926,0.705],"aeru_1":[0.917,0.617],"aeru_2":[0.929,0.883],"aeru_3":[0.922,0.833],"moru_1":[0.925,0.779],"moru_2":[0.921,0.892],"moru_3":[0.924,0.772],"grumbo_1":[0.925,0.708],"grumbo_2":[0.929,0.671],"grumbo_3":[0.921,0.744],"blossom_1":[0.708,0.929],"blossom_2":[0.929,0.817],"blossom_3":[0.662,0.825],"solero_1":[0.9,0.938],"solero_2":[0.85,0.779],"solero_3":[0.792,0.912],"autumo_1":[0.767,0.933],"autumo_2":[0.817,0.833],"autumo_3":[0.688,0.733],"frostius_1":[0.792,0.921],"frostius_2":[0.708,0.925],"frostius_3":[0.85,0.933]}
-const petNorm = p => { const b = p && p.stage && PET_BOX[`${p.sp}_${p.stage}`]; if (!b) return 1;
+// Größe je Bild so gewählt, dass jede Weiterentwicklung sichtbar größer ist als die Vorstufe (Höhe und Fläche) – 5.12.
+const PET_NORM = {"aeru_1":0.995,"aeru_2":0.805,"aeru_3":0.843,"autumo_1":0.81,"autumo_2":0.869,"autumo_3":0.998,"blossom_1":0.765,"blossom_2":0.803,"blossom_3":0.922,"bluma_1":0.657,"bluma_2":0.794,"bluma_3":1.126,"brasu_1":0.887,"brasu_2":0.997,"brasu_3":1.128,"crysto_1":0.873,"crysto_2":1.065,"crysto_3":1.127,"frostel_1":1.05,"frostel_2":1.015,"frostel_3":1.126,"frostius_1":0.812,"frostius_2":0.832,"frostius_3":0.8,"grumbo_1":0.951,"grumbo_2":0.989,"grumbo_3":0.917,"herzi_1":0.739,"herzi_2":0.8,"herzi_3":1.122,"kairo_1":0.8,"kairo_2":0.886,"kairo_3":0.843,"koppla_1":1.032,"koppla_2":0.988,"koppla_3":1.126,"moru_1":0.868,"moru_2":0.801,"moru_3":0.892,"moselle_1":0.686,"moselle_2":0.724,"moselle_3":1.126,"neruma_1":1.017,"neruma_2":0.986,"neruma_3":1.122,"nocti_1":0.989,"nocti_2":1.18,"nocti_3":1.128,"sola_1":0.556,"sola_2":0.725,"sola_3":1.126,"solero_1":0.784,"solero_2":0.869,"solero_3":0.818,"tavik_1":0.8,"tavik_2":0.8,"tavik_3":0.973,"vexa_1":0.969,"vexa_2":1.024,"vexa_3":0.954};
+// grow=true: Wachstum sichtbar (Begleiter-Seite, Zuhause). Feste Kästchen (Nest, Album, Vorschau) nutzen die ausgeglichene Größe, damit nichts abgeschnitten wird.
+const petNorm = (p, grow) => { const k = p && p.stage && `${p.sp}_${p.stage}`; if (grow && k && PET_NORM[k]) return PET_NORM[k]; const b = k && PET_BOX[k]; if (!b) return 1;
   return Math.max(.85, Math.min(1.25, .75 / (Math.pow(b[1], .6) * Math.pow(b[0], .4)))); };
 const petSrc = (sp, stage) => `pets/${sp}_${stage ? stage : "ei"}.webp`;
 // Sitz der Accessoire-Bilder: Breite (in % der Figur) und wo sie hingehören
@@ -4459,7 +4466,7 @@ const habStyle = h => hasImg(`hab_${h}.webp`) ? `style="background:url('pets/hab
 function petScale(p){
   if (!p.stage) return .5 + .12 * (p.hatch||0) / (p.hatch_need||3);
   const lo = [0,1,10,25][p.stage], hi = [0,10,25,50][p.stage], f = Math.min(1, (p.lvl - lo) / (hi - lo));
-  return [0,.56,.74,.9][p.stage] + .14 * f;
+  return [0,.54,.72,.92][p.stage] + [0,.12,.12,.14][p.stage] * f;   // klare Stufen: Stufe 2 startet über Stufe 1, Stufe 3 über Stufe 2
 }
 function petFig(p, opts={}){
   if (!p) return "";
@@ -4487,7 +4494,7 @@ function petFig(p, opts={}){
     }
   }
   }
-  return `<div class="pwrap ${p.stage?"":"egg"} ${p.aura && !opts.sil ? "aura" : ""} ${opts.cls||""}" style="--s:${((opts.scale || petScale(p)) * petNorm(p)).toFixed(3)};--wob:${p.stage?0:(p.hatch||0)}">
+  return `<div class="pwrap ${p.stage?"":"egg"} ${p.aura && !opts.sil ? "aura" : ""} ${opts.cls||""}" style="--s:${((opts.scale || petScale(p)) * petNorm(p, !opts.scale)).toFixed(3)};--wob:${p.stage?0:(p.hatch||0)}">
     ${back}<img class="pimg ${p.shiny?"shiny":""} ${opts.sil?"sil":""}" src="${petSrc(p.sp, p.stage)}" alt="${esc(p.stage_name||"")}" draggable="false">${acc}</div>`;
 }
 const petName = p => p ? (p.nick || (p.stage ? p.stage_name : `${p.species}-Ei`)) : "";
