@@ -46,6 +46,9 @@ except Exception:
     pass
 
 VERSION = "1.0"
+# Solange True, bekommen weitergegebene Installationen (Gina) KEINE neuen Programmdateien.
+# Marvin: „noch kein Update für Gina bereitstellen, wir wollen erst alles fertig machen“ (5.12.)
+PUBLISH_HOLD = False   # 5.12. 20:30: Marvin hat die Freigabe für Gina gegeben
 BASE = os.path.dirname(os.path.abspath(__file__))
 APPDATA = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Roaming")
 
@@ -870,6 +873,122 @@ def reconcile_history(games, last_sync, today=None, src_ok=None):
     return ", ".join(out)
 
 
+def keep_known_minutes(games):
+    """Spielzeit sinkt nie. Verschwindet ein Spiel aus einer Quelle (z. B. Steam: Spiel zurückgegeben,
+    Familienfreigabe weg) und taucht nur noch mit weniger Zeit auf, bleibt die bisher höchste Zeit stehen.
+    Beispiel 4.12.: Maneater (steam_629820) fiel aus der Steam-Bibliothek, Playnite meldete 0 Min."""
+    con = history_con()
+    best = dict(con.execute("SELECT id, MAX(minutes) FROM snapshots GROUP BY id").fetchall())
+    con.close()
+    kept = []
+    for g in games:
+        m = best.get(g.get("id"))
+        if m is not None and (g.get("minutes") or 0) < m - 5:
+            g["minutes"] = m
+            g["kept_minutes"] = True
+            kept.append(g.get("title") or g["id"])
+    if kept:
+        print("  Spielzeit behalten (Quelle meldet weniger): " + ", ".join(kept[:5]) + (" …" if len(kept) > 5 else ""))
+    return kept
+
+
+def detect_mirrors(games):
+    """Xbox-Einträge, die nur die Spielzeit eines Steam-Spiels spiegeln (Xbox-Dienste im PC-Spiel melden mit).
+    Regel (Marvin, 5.12.): Der Xbox-Eintrag zählt nicht, wenn laut Verlauf gleichzeitig gespielt wurde und
+    die Erfolge auf Steam sind, auf Xbox aber nicht. Beispiel: Clair Obscur (Steam 46,6 h / Xbox 46,4 h)."""
+    sx = read_json(STEAMX_PATH, {}) or {}
+    ach = sx.get("ach") or {}
+    def key(t):
+        t = re.sub(r"\(.*?\)|[®™]|\b(enhanced|definitive|edition|remastered|pc|xbox series x\|s|xbox one|windows)\b", " ", str(t or "").lower())
+        return re.sub(r"[^a-z0-9äöü]+", " ", t).strip()
+    steam = {}
+    for g in games:
+        if str(g.get("id", "")).startswith("steam_") and (g.get("minutes") or 0) > 30:
+            steam.setdefault(key(g.get("title")), []).append(g)
+    con = history_con()
+    out = {}
+    try:
+        for x in games:
+            if x.get("device") != "Xbox" or (x.get("minutes") or 0) <= 30 or x.get("ach_done"):
+                continue
+            for p in steam.get(key(x.get("title")), []):
+                a = ach.get(str(p.get("steam_appid") or p["id"][6:])) or {}
+                if not a.get("d"):
+                    continue    # Ohne Steam-Erfolge wissen wir nicht, wo gespielt wurde → beide zählen
+                m1, m2 = p["minutes"], x["minutes"]
+                if min(m1, m2) / max(m1, m2) < .85:
+                    continue
+                def gains(gid):
+                    rows = con.execute("SELECT day, minutes FROM snapshots WHERE id = ? ORDER BY day", (gid,)).fetchall()
+                    return {b[0] for a_, b in zip(rows, rows[1:]) if b[1] - a_[1] > 5}
+                gx, gp = gains(x["id"]), gains(p["id"])
+                near = {(dt.date.fromisoformat(d) + dt.timedelta(days=k)).isoformat() for d in gp for k in (-1, 0, 1)}
+                same_time = (len(gx & near) / len(gx) >= .6) if gx else \
+                    abs((parse_iso(x.get("last_played")) or 0) - (parse_iso(p.get("last_played")) or 0)) < 12 * 3600
+                if same_time:
+                    out[x["id"]] = {"pc": p["id"], "title": p.get("title"), "xbox_h": round(m2 / 60, 1), "steam_h": round(m1 / 60, 1)}
+                    break
+    finally:
+        con.close()
+    return out
+
+
+def apply_mirrors(games):
+    """Gespiegelte Xbox-Einträge aus der Liste nehmen und im Verlauf als Altbestand führen (zählen nirgends mit).
+    Vor der ersten Korrektur wird eine Sicherung angelegt."""
+    found = detect_mirrors(games)
+    known = kv_get("mirrors", {}) or {}
+    ids = set(found) | set(known)
+    if not ids:
+        return games
+    if set(found) - set(known):
+        try:
+            local_backup("vor_spiegel")
+        except Exception as e:
+            print("  Sicherung vor Spiegel-Korrektur:", err_text(e))
+            return games
+        known.update({k: dict(v, at=now_iso()) for k, v in found.items() if k not in known})
+        kv_set("mirrors", known)
+        print("  Doppelt gezählt (Xbox spiegelt Steam), zählt nicht mehr: " + ", ".join(v["title"] for v in found.values()))
+    con = history_con()
+    with con:
+        for gid in known:
+            row = con.execute("SELECT MAX(minutes) FROM snapshots WHERE id = ?", (gid,)).fetchone()
+            if row and row[0] is not None:
+                con.execute("UPDATE snapshots SET minutes = ? WHERE id = ?", (row[0], gid))
+    con.close()
+    byid = {g["id"]: g for g in games}
+    for gid, v in known.items():
+        pc = byid.get(v["pc"])
+        if pc is not None:
+            pc["also_on"] = sorted(set(pc.get("also_on") or []) | {"Xbox"})
+    return [g for g in games if g["id"] not in known]
+
+
+def repair_history_drops():
+    """Einmalig: Tage, an denen die Spielzeit eines Spiels gesunken ist, auf den bisher höchsten Wert anheben."""
+    if kv_get("dropfix_v1"):
+        return 0
+    con = history_con()
+    rows = con.execute("SELECT id, day, minutes FROM snapshots ORDER BY id, day").fetchall()
+    fix, cur_id, top = [], None, 0
+    for gid, day, m in rows:
+        if gid != cur_id:
+            cur_id, top = gid, m
+            continue
+        if m < top - 5:
+            fix.append((top, day, gid))
+        else:
+            top = max(top, m)
+    if fix:
+        with con:
+            con.executemany("UPDATE snapshots SET minutes = ? WHERE day = ? AND id = ?", fix)
+        print(f"  Verlauf: {len(fix)} gesunkene Werte korrigiert (" + ", ".join(sorted({g for _, _, g in fix}))[:120] + ")")
+    con.close()
+    kv_set("dropfix_v1", {"at": now_iso(), "fixed": len(fix)})
+    return len(fix)
+
+
 def repair_history_once(cur_games):
     """Einmalig: Nachmeldungen der Konsolen in den letzten 30 Tagen aus der Statistik nehmen (z. B. GTA V am 17.11.)."""
     if kv_get("repair_v1"):
@@ -1011,7 +1130,7 @@ def save_meta(body):
 
 
 REMOTE_CMDS = ("after_session", "at_time", "cancel", "sleep", "shutdown", "wake_partner")
-KV_KEYS = {"goals", "year_overrides", "wrapped", "notpc", "snotes", "covers", "paid", "notify", "critic", "ui", "pet", "plans", "plan_resp", "remote", "plan_pushed",
+KV_KEYS = {"cats", "goals", "year_overrides", "wrapped", "notpc", "snotes", "covers", "paid", "notify", "critic", "ui", "pet", "plans", "plan_resp", "remote", "plan_pushed",
            "advent", "wishes", "wish_done", "surprises", "capsule", "pins", "features", "dates", "fx", "seen_new", "visits", "pairs"}
 FEATURES = ("advent", "moment", "greetpet", "night", "news", "moments", "chronik", "capsule", "wishes", "surprise", "home", "season")
 WISH_CATS = ("spiel", "erleben", "essen", "ausflug", "sonst")
@@ -1329,6 +1448,9 @@ def clean_kv(key, v):
         return {str(k)[:60]: str(x)[:10] for k, x in list((v if isinstance(v, dict) else {}).items())[-40:] if re.fullmatch(r"\d{4}-\d\d-\d\d", str(x))}
     if key == "seen_new":  # „Was ist neu“ weggeklickt: Versionskennung
         return str(v or "")[:40]
+    if key == "cats":   # eigene Kategorien je Spiel: {Titel-Schlüssel: ["Rollenspiel", …]} – gewinnt immer
+        return {str(k)[:120]: [c for c in x if c in CATS][:4] for k, x in list((v if isinstance(v, dict) else {}).items())[-2000:]
+                if isinstance(x, list) and any(c in CATS for c in x)}
     if key == "visits":  # Ausflüge + Mitbringsel der Begleiter: [{id, at, kind: trip|gift, item, note}]
         out = []
         for x in (v if isinstance(v, list) else [])[-60:]:
@@ -1603,16 +1725,29 @@ def self_check(cfg=None):
     return out
 
 
-def apply_remote_edits(payload):
-    """Änderungen vom Handy übernehmen, sofern sie neuer sind als der Stand am PC."""
+def apply_remote_edits(payload, batch=None):
+    """Änderungen vom Handy übernehmen, sofern sie neuer sind als der Stand am PC.
+    batch: gemeinsamer Merkzettel für alle Dateien eines Abgleichs. Verglichen wird mit dem Stand VOR dem
+    Abgleich – sonst würde die erste übernommene Änderung (z. B. Türchen) die zweite (Abstimmung) verdrängen."""
     meta = load_meta()
     n = 0
-    for e in payload.get("edits", []) if isinstance(payload, dict) else []:
+    batch = {} if batch is None else batch
+    items = payload.get("edits", []) if isinstance(payload, dict) else []
+    for e in sorted([x for x in items if isinstance(x, dict)], key=lambda x: x.get("ts") or 0):
+        if e.get("kind") == "fehler":   # Fehler-Wächter: Fehler, die am Handy aufgetreten sind
+            try:
+                wlog(e.get("area") or "Handy-App", e.get("text") or "", e.get("where") or "", device="Handy",
+                     at=dt.datetime.fromtimestamp((e.get("ts") or 0) / 1000, dt.timezone.utc).isoformat(timespec="seconds"))
+            except Exception:
+                pass
+            continue
         if not isinstance(e, dict) or not e.get("key"):
             continue
         if e.get("kind") == "kv":
             k = e.get("key")
-            upd = kv_updated(k)
+            if k not in batch:
+                batch[k] = kv_updated(k)
+            upd = batch[k]
             if k == "pet":   # Begleiter wird zusammengeführt, nicht überschrieben
                 kv_set(k, merge_pet(e.get("value")))
                 n += 1
@@ -1718,11 +1853,26 @@ def run_sync():
             fix_genres(games)
         except Exception as e:
             print("  Genres:", e)
+        try:
+            apply_cats(games)
+            if any(not g.get("cats") for g in games):
+                threading.Thread(target=igdb_cat_worker, args=([dict(title=g.get("title")) for g in games if not g.get("cats")],), daemon=True).start()
+        except Exception as e:
+            print("  Kategorien:", e)
         if not sources.get("Playnite", {}).get("ok", True):   # Playnite-Export kaputt: PC-Spiele vom letzten Mal behalten
             have = {g["id"] for g in games}
             games += [x for x in old_games if str(x.get("id", "")).startswith(("pn_", "pnc_", "steam_")) and x["id"] not in have]
         for name, s in sources.items():
             print(f"  {name}: " + ((f"{s['count']} Spiele" if s.get("count") is not None else s.get("info") or "ok") if s["ok"] else "FEHLER - " + s["error"] + (" (letzter Stand bleibt)" if s.get("kept") else "")))
+        try:
+            repair_history_drops()
+            keep_known_minutes(games)
+        except Exception as e:
+            print("  Spielzeit behalten:", e)
+        try:
+            games = apply_mirrors(games)
+        except Exception as e:
+            print("  Doppelte Xbox-Einträge:", e)
         try:
             repair_history_once(games)
         except Exception as e:
@@ -1868,6 +2018,122 @@ def fix_genres(games):
         if keep != g.get("genres"):
             g["genres"] = keep
             n += 1
+    return n
+
+
+# ================================================================ Kategorien (deutsch, einheitlich) – Thread 1
+# Marvin, 5.12.: 13 deutsche Kategorien, fehlende automatisch über IGDB, „Indie“ nur als Zusatz, eigene Korrektur gewinnt.
+# Gleiche Tabelle steht im Handy/Browser als CAT_RULES (Test: unit_cats).
+CAT_RULES = [("Shooter", r"shooter"), ("Rollenspiel", r"role-playing|\brpg\b|rollenspiel"),
+             ("Strategie", r"strateg|tactical|\brts\b|\btbs\b|moba|\b4x\b"), ("Simulation", r"simulat"),
+             ("Aufbau", r"city.?build|management|base.?build|colony|aufbau"), ("Survival", r"survival"),
+             ("Horror", r"horror"), ("Rennen", r"racing|driving|rennen"), ("Sport", r"\bsports?\b"), ("Kampf", r"fighting|kampf"),
+             ("Gemütlich", r"puzzle|casual|card|board|music|quiz|trivia|cozy|family|gemütlich"),
+             ("Abenteuer", r"adventure|point-and-click|visual novel|exploration|mystery|abenteuer"),
+             ("Action", r"action|arcade|hack and slash|beat 'em up|platform|stealth")]
+CAT_EXTRA = [("Indie", r"\bindie\b"), ("MMO", r"massively|\bmmo"), ("Open World", r"open world"), ("Sandbox", r"sandbox")]
+CATS = [c for c, _ in CAT_RULES]
+
+
+def cats_of(genres, themes=None):
+    """Rohe Genres/Themen (Playnite, Steam, IGDB, englisch gemischt) → deutsche Kategorien + Zusätze."""
+    raw = [str(x).lower() for x in (genres or []) + (themes or [])]
+    cats = [c for c, rx in CAT_RULES if any(re.search(rx, x) for x in raw)]
+    if len(cats) > 1 and "Action" in cats:   # „Action“ nur, wenn nichts Genaueres da ist
+        cats.remove("Action")
+    cats = cats[:3]
+    extra = [c for c, rx in CAT_EXTRA if any(re.search(rx, x) for x in raw)]
+    return cats, extra
+
+
+igdbcat_state = {"running": False, "error": None, "done": 0}
+
+
+def igdb_cat_worker(games):
+    """Fehlende Kategorien über IGDB nachladen: zuerst über die schon bekannte IGDB-ID (Spieldauern),
+    sonst über den Titel (höchstens 120 je Lauf). Ergebnis im kv „igdb_cat“ {Titel-Schlüssel: {g, t, at}}."""
+    if igdbcat_state["running"]:
+        return
+    igdbcat_state.update(running=True, error=None)
+    try:
+        cfg = load_config()
+        cid, secret = cfg.get("igdb_client_id", "").strip(), cfg.get("igdb_client_secret", "").strip()
+        if not (cid and secret):
+            return
+        have = kv_get("igdb_cat", {}) or {}
+        need = {}
+        for g in games:
+            k = norm_title(g.get("title") or "")
+            if k and k not in have and not is_non_game(g.get("title")):
+                need.setdefault(k, g.get("title"))
+        if not need:
+            return
+        ids = {k: v.get("id") for k, v in hltb.load(APP_DB).items() if v.get("id")}
+        by_id = {}
+        for k in need:
+            if ids.get(k):
+                by_id.setdefault(int(ids[k]), []).append(k)
+        got = 0
+        keys = sorted(by_id)
+        for i in range(0, len(keys), 400):
+            chunk = keys[i:i + 400]
+            res = hltb.igdb(cid, secret, "games", f"fields id,genres.name,themes.name; where id = ({','.join(map(str, chunk))}); limit 500;") or []
+            for r in res:
+                for k in by_id.get(r["id"], []):
+                    have[k] = {"g": [x["name"] for x in r.get("genres") or []], "t": [x["name"] for x in r.get("themes") or []], "at": now_iso()}
+                    got += 1
+            time.sleep(0.3)
+        n = 0
+        for k, title in need.items():
+            if k in have or n >= 120:
+                continue
+            n += 1
+            try:
+                b = hltb.search(title, cid, secret)
+                gid = (b or {}).get("hltb_id")
+                if gid:
+                    r = (hltb.igdb(cid, secret, "games", f"fields id,genres.name,themes.name; where id = {int(gid)};") or [{}])[0]
+                    have[k] = {"g": [x["name"] for x in r.get("genres") or []], "t": [x["name"] for x in r.get("themes") or []], "at": now_iso()}
+                    got += 1
+                else:
+                    have[k] = {"g": [], "t": [], "at": now_iso(), "none": 1}
+            except Exception:
+                continue
+            time.sleep(0.3)
+        kv_set("igdb_cat", have)
+        igdbcat_state["done"] = got
+        if got:
+            print(f"  Kategorien (IGDB): {got} Spiele ergänzt")
+            cloud_state["pending"] = True
+    except Exception as e:
+        igdbcat_state["error"] = err_text(e)
+        print("  Kategorien (IGDB):", igdbcat_state["error"])
+    finally:
+        igdbcat_state["running"] = False
+
+
+def apply_cats(games):
+    """Jedem Eintrag deutsche Kategorien geben: eigene Korrektur > Genres der Quellen > IGDB-Genres/-Themen.
+    Gleiche Titel bekommen über alle Plattformen dieselben Kategorien."""
+    ig = kv_get("igdb_cat", {}) or {}
+    own = kv_get("cats", {}) or {}
+    pool = {}
+    ck = lambda t: norm_title(re.sub(r"(?i)\s*(for (windows( 10)?|xbox one)|windows|xbox series x\|s|xbox one|digital deluxe|\(pc\)|pc edition)\s*$", "", hltb._clean(t or "")))
+    for g in games:
+        k = norm_title(g.get("title") or "")
+        x = ig.get(k) or ig.get(ck(g.get("title"))) or {}
+        base = g.get("genres") or x.get("g") or []     # Quelle zuerst, sonst IGDB-Genres; IGDB-Themen (Horror, Survival …) immer
+        cats, extra = cats_of(base, (x.get("t") or []) + (g.get("tags") or []))
+        p = pool.setdefault(ck(g.get("title")), [set(), set()])
+        p[0].update(cats)
+        p[1].update(extra)
+    n = 0
+    for g in games:
+        k, c2 = norm_title(g.get("title") or ""), ck(g.get("title"))
+        cats = own.get(k) or own.get(c2) or [c for c in CATS if c in pool[c2][0]]
+        g["cats"] = cats
+        g["cat_extra"] = [c for c, _ in CAT_EXTRA if c in pool[c2][1]]
+        n += bool(cats)
     return n
 
 
@@ -2369,11 +2635,28 @@ def pet_level(xp):
     return lv
 
 
+# Ab diesem Tag zählen Bosse, Aufgaben und Lieblingsgenre mit den neuen Kategorien (inkl. IGDB-Nachträgen).
+# Ältere Tage bleiben, wie sie waren – sonst würden alte Kämpfe neu ausgewertet (neue Eier/Beute aus der Vergangenheit).
+CAT_FROM = "2026-12-05"
+CAT_WORDS = {"Shooter": "shooter action", "Rollenspiel": "role-playing rpg", "Strategie": "strategy tactical",
+             "Simulation": "simulator simulation", "Aufbau": "building management city builder automation crafting",
+             "Survival": "survival crafting", "Horror": "horror", "Rennen": "racing driving", "Sport": "sport",
+             "Kampf": "fighting", "Gemütlich": "puzzle casual cozy family music card board", "Abenteuer": "adventure exploration story",
+             "Action": "action arcade platform", "Open World": "open world exploration", "Sandbox": "sandbox building", "Indie": "indie",
+             "MMO": "massively multiplayer"}
+
+
 def _pet_game_info():
     info = {}
+    ig = kv_get("igdb_cat", {}) or {}
     for g in load_cache().get("games", []):
         txt = " ".join([str(x).lower() for x in (g.get("genres") or []) + (g.get("features") or []) + (g.get("tags") or [])])
-        info[g["id"]] = {"k": norm_title(g["title"]), "genres": [str(x) for x in g.get("genres") or []], "txt": txt, "dev": g.get("device")}
+        x = ig.get(norm_title(g["title"])) or {}
+        cats = list(g.get("cats") or [])
+        new_txt = " ".join([txt] + [str(v).lower() for v in (x.get("g") or []) + (x.get("t") or [])]
+                           + [c.lower() + " " + CAT_WORDS.get(c, "") for c in cats + list(g.get("cat_extra") or [])])
+        info[g["id"]] = {"k": norm_title(g["title"]), "genres": [str(x) for x in g.get("genres") or []], "txt": txt, "dev": g.get("device"),
+                         "cats": cats, "txt2": new_txt}
     return info
 
 
@@ -2558,12 +2841,13 @@ def pet_state(cfg, force=False):
         pid = segs[-1][0]          # wer am Ende des Tages an deiner Seite ist
         raw_m = min(PET_DAY_CAP, D["min"])
         base = min(60, raw_m) + 0.3 * max(0, raw_m - 60)   # erste Stunde voll, danach deutlich weniger
-        txt = lambda gid: (gi.get(gid) or {}).get("txt", "")
+        neu = iso >= CAT_FROM
+        txt = (lambda gid: (gi.get(gid) or {}).get("txt2", "")) if neu else (lambda gid: (gi.get(gid) or {}).get("txt", ""))
         rested = base > 0 and prev_min == 0
         started = min(3, len(D["started"]))
         genres = set()
         for gid in D["per"]:
-            genres.update((gi.get(gid) or {}).get("genres") or [])
+            genres.update((gi.get(gid) or {}).get("cats" if neu else "genres") or [])
         cozy = sum(m for gid, m in D["per"].items() if any(w in txt(gid) for w in PET_COZY))
         spooky = sum(m for gid, m in D["per"].items() if any(w in txt(gid) for w in PET_SPOOKY))
         split, fav_all = {}, 0
@@ -3117,7 +3401,10 @@ def duo_world():
             "push_off": [k for k, x in (((kv_get("fx", {}) or {}).get("push")) or {}).items() if x is False],
             "notes": dict(list(((k, x) for k, x in notes.items() if x[0] or x[1]))[-150:]),
             "wishes": kv_get("wishes", []) or [], "wish_done": kv_get("wish_done", {}) or {},
-            "surprises": sur[-20:], "capsule": capo}
+            "surprises": sur[-20:], "capsule": capo,
+            "w": [{k: f.get(k) for k in ("area", "text", "where", "sev", "first", "last", "n", "dev")}
+                  for f in sorted((x for x in (kv_get("waechter", {}) or {}).values() if not x.get("fixed")),
+                                  key=lambda f: f["last"], reverse=True)[:30]]}
 
 
 def duo_extras(cfg, games, keys):
@@ -3125,7 +3412,7 @@ def duo_extras(cfg, games, keys):
     sx = read_json(STEAMX_PATH, {}) or {}
     gen = {}
     for g in games:
-        for n in g.get("genres") or []:
+        for n in g.get("cats") or g.get("genres") or []:
             gen[n] = gen.get(n, 0) + int(g.get("minutes") or 0)
     meta = load_meta()
     tiers = {k: v["tier"] for k, v in meta.items() if v.get("tier") and k in keys}
@@ -3475,6 +3762,39 @@ def partner_every():
     return 20 if time.time() < partner_state.get("burst", 0) else 60
 
 
+def merge_partner_live(base, live):
+    """Handy-Stand des Partners über seinen PC-Stand legen. Nur Dinge, die nach festen Regeln wachsen:
+    geöffnete Türchen, beantwortete Tage, Antworten (erst wenn beide), Abstimmungen, Ausflüge/Mitbringsel.
+    Dieselbe Regel steht im Handy als partnerMerge() (Test: unit_live)."""
+    if not isinstance(live, dict) or not isinstance(base, dict):
+        return base
+    out = dict(base)
+    for k in ("advent", "advent_ad"):
+        out[k] = sorted(set(base.get(k) or []) | set(live.get(k) or []))[-30:]
+    for k in ("advent_a", "advent_v"):
+        out[k] = dict(live.get(k) or {}, **(base.get(k) or {})) if (base.get("at") or "") >= (live.get("at") or "") else dict(base.get(k) or {}, **(live.get(k) or {}))
+    seen = {v.get("id") for v in base.get("visits") or []}
+    out["visits"] = sorted((base.get("visits") or []) + [v for v in live.get("visits") or [] if v.get("id") not in seen], key=lambda v: v.get("at") or 0)[-30:]
+    newer = (live.get("at") or "") > (base.get("at") or "")
+    if "wishes" in live:   # Wünsche: gleiche ID → die neuere Fassung (erledigt schlägt offen)
+        w = {x.get("id"): x for x in base.get("wishes") or []}
+        for x in live.get("wishes") or []:
+            if x.get("id") not in w or (newer and not w[x["id"]].get("done")) or x.get("done"):
+                w[x.get("id")] = x
+        out["wishes"] = list(w.values())
+        out["wish_done"] = dict(base.get("wish_done") or {}, **(live.get("wish_done") or {}))
+    if "surprises" in live:   # Umschläge: offen gemachte Fassung gewinnt, Inhalt nur wenn offen
+        su = {x.get("id"): x for x in base.get("surprises") or []}
+        for x in live.get("surprises") or []:
+            if x.get("id") not in su or (x.get("open") and not su[x["id"]].get("open")):
+                su[x.get("id")] = x
+        out["surprises"] = sorted(su.values(), key=lambda x: x.get("at") or 0)[-20:]
+    if live.get("capsule") and (newer or not base.get("capsule")):
+        out["capsule"] = live["capsule"]
+    out["live_at"] = live.get("at")
+    return out
+
+
 def fetch_partner(cfg):
     """Holt die Daten des Partners (verschlüsselt in dessen GitHub-Pages-Repository)."""
     url, code = (cfg.get("partner_url") or "").strip(), (cfg.get("partner_code") or "").strip()
@@ -3488,6 +3808,14 @@ def fetch_partner(cfg):
         with urllib.request.urlopen(req, timeout=40) as r:
             blob = r.read()
         data = cloud.decrypt(blob, code)
+        try:   # Was der Partner nur am Handy gemacht hat (Türchen, Abstimmungen, Antworten, Ausflüge), solange sein PC aus ist
+            req = urllib.request.Request(url.rstrip("/") + "/partner_live.enc?t=" + str(int(time.time())), headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                data = merge_partner_live(data, cloud.decrypt(r.read(), code))
+        except urllib.error.HTTPError:
+            pass
+        except Exception as e:
+            print("  Wir zwei (Handy-Stand):", err_text(e))
         if data != kv_get("partner", None):
             kv_set("partner", data)
             cloud_state["pending"] = True
@@ -3909,6 +4237,225 @@ def check_health(cfg):
         alert("health", "Gaming Recap: Problem", "; ".join(sorted(new))[:220])
     if errs != known:
         kv_set("health_notified", sorted(errs))
+    try:
+        waechter_run(cfg)
+    except Exception as e:
+        print("  Fehler-Wächter:", err_text(e))
+
+
+# ================================================================ Fehler-Wächter (Thread 9)
+# Sammelt Fehler von PC und Handy, prüft die Daten und schreibt einen Bericht nach berichte/ (nicht nach daten/,
+# damit Claude ihn per Ordnerfreigabe lesen kann). Liest und meldet nur – repariert nie etwas an echten Daten.
+REPORT_DIR = os.path.join(BASE, "berichte")
+_clientlog = {"t": 0, "n": 0}
+W_SEV = {"rot": 0, "gelb": 1, "info": 2}
+_w_lock = threading.Lock()
+_SECRET_RE = re.compile(r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(?:key|token|npsso|secret|pass(?:word)?|code)\s*[=:]\s*\S+|"
+                        r"[A-Za-z0-9+/]{32,}={0,2}|\b\d{1,3}(?:\.\d{1,3}){3}\b|[\w.+-]+@[\w-]+\.[\w.]+)", re.I)
+
+
+def w_scrub(text, limit=300):
+    """Bericht-Text bereinigen: keine Keys/Tokens, IPs, E-Mails, Benutzernamen in Pfaden."""
+    t = str(text or "")
+    t = re.sub(r"(?i)([A-Z]:[\\/]+Users[\\/]+)[^\\/\s'\"]+", r"\1Benutzer", t)
+    t = _SECRET_RE.sub("***", t)
+    return t.replace("\n", " ").strip()[:limit]
+
+
+def w_fp(area, text, where=""):
+    core = re.sub(r"\d+", "#", f"{area}|{where}|{text}".lower())
+    return hashlib.sha1(core.encode()).hexdigest()[:10]
+
+
+def wlog(area, text, where="", device="PC", who="Marvin", sev="gelb", at=None):
+    """Einen Fund merken. Gleiche Funde (Fingerabdruck) werden gezählt, nicht doppelt gelistet.
+    Funde innerhalb von 30 Sek. mit gleichem Ort zählen als ein Vorfall."""
+    area, text, where = w_scrub(area, 60), w_scrub(text), w_scrub(where, 120)
+    fp = w_fp(area, text, where)
+    now = at or now_iso()
+    with _w_lock:
+        W = kv_get("waechter", {}) or {}
+        f = W.get(fp)
+        if f:
+            if (parse_iso(now) or 0) - (parse_iso(f["last"]) or 0) > 30:
+                f["n"] += 1
+            f["last"] = max(f["last"], now)
+            f["who"] = sorted(set(f.get("who", [])) | {who})
+            f["dev"] = sorted(set(f.get("dev", [])) | {device})
+            f["ver"] = VERSION
+            f.pop("fixed", None)
+        else:
+            W[fp] = {"area": area, "text": text, "where": where, "sev": sev if sev in W_SEV else "gelb", "first": now, "last": now,
+                     "n": 1, "who": [who], "dev": [device], "ver": VERSION}
+        if len(W) > 400:   # Älteste behobene zuerst weg
+            for k in sorted(W, key=lambda k: (not W[k].get("fixed"), W[k]["last"]))[:len(W) - 400]:
+                W.pop(k, None)
+        kv_set("waechter", W)
+    return fp
+
+
+def w_resolve(seen_fps, areas):
+    """Daten-Funde, die beim letzten Lauf nicht mehr auftauchen, als behoben markieren."""
+    with _w_lock:
+        W = kv_get("waechter", {}) or {}
+        ch = False
+        for k, f in W.items():
+            if f.get("src") == "check" and f["area"] in areas and k not in seen_fps and not f.get("fixed"):
+                f["fixed"] = now_iso()
+                ch = True
+        if ch:
+            kv_set("waechter", W)
+
+
+def w_scan_log():
+    """Fehlerzeilen aus dem Protokoll übernehmen (Abgleich, Quellen, Cloud, Updater …), ab der letzten Stelle."""
+    try:
+        size = os.path.getsize(LOG_PATH)
+    except OSError:
+        return 0
+    pos = kv_get("waechter_logpos", 0) or 0
+    if pos > size:
+        pos = 0
+    with open(LOG_PATH, encoding="utf-8", errors="replace") as f:
+        f.seek(pos)
+        lines = f.read().splitlines()
+        kv_set("waechter_logpos", f.tell() if hasattr(f, "tell") else size)
+    n = 0
+    for l in lines:
+        if re.search(r"Traceback|FEHLER|Error|Exception|Zugriff verweigert|fehlgeschlagen|nicht erreichbar", l) and "[Hinweis]" not in l:
+            where = (l.strip().split(":", 1)[0] if ":" in l else "Protokoll")[:40]
+            wlog("Protokoll", re.sub(r"^\s*\d\d:\d\d\s*", "", l).strip(), where, sev="gelb")
+            n += 1
+    return n
+
+
+def w_checks(cfg):
+    """Daten-Prüfung. Liefert [(Bereich, ok, Text, Schwere)]. Nur lesen."""
+    out = []
+    def add(area, ok, text, sev="gelb"):
+        out.append((area, bool(ok), text, sev))
+    for c in self_check(cfg):   # die bekannten 12 Prüfungen
+        add("Daten: " + c["area"], c["ok"], c["text"], "rot" if c["area"] in ("Verlauf", "Begleiter") else "gelb")
+    cache = load_cache()
+    games = cache.get("games") or []
+    if games:
+        nocat = [g for g in games if not g.get("genres")]
+        share = len(nocat) / len(games)
+        add("Spiele", share < .05, f"{len(nocat)} von {len(games)} Spielen ohne Kategorie ({share:.0%})" if share >= .05 else "Kategorien fast vollständig", "gelb")
+        by = {}
+        for g in games:
+            if (g.get("minutes") or 0) > 30:
+                by.setdefault(norm_title(g.get("title") or ""), []).append(g)
+        dup = [k for k, v in by.items() if len({x.get("device") for x in v}) > 1]
+        add("Spiele", not dup, f"{len(dup)} Spiele mit Spielzeit auf mehreren Plattformen (möglicherweise doppelt), z. B. {dup[0]}" if dup else "keine Doppelten", "gelb")
+        kept = [g.get("title") for g in games if g.get("kept_minutes")]
+        add("Spiele", True, f"{len(kept)} Spiele nicht mehr in ihrer Quelle, Zeit behalten" if kept else "alle Spiele in ihren Quellen", "info")
+    try:
+        st = pet_state(cfg)
+        U = st.get("unlocked") or {}
+        worn = [(p.get("acc"), p.get("acc2")) for p in st.get("pets") or []]
+        bad = sorted({a for w in worn for a in w if a and a not in (U.get("acc") or [])})
+        add("Begleiter", not bad, "Angezogen, aber nicht freigeschaltet: " + ", ".join(bad) if bad else "Accessoires passen", "gelb")
+        miss = [a for a in PET_ACC if not os.path.exists(os.path.join(WEB_DIR, "pets", f"acc_{a}.webp"))]
+        add("Bilder", not miss, "Accessoires ohne Bild: " + ", ".join(miss[:8]) if miss else "alle Accessoire-Bilder da", "gelb")
+        o = ((kv_get("advent", {}) or {}).get("o") or {})
+        got = {(l["kind"], l["val"]) for l in st.get("loot") or []}
+        T = dt.date.today().isoformat()
+        lost = [k for k in o if k <= T and ADVENT_REWARDS.get(int(k[8:10])) and tuple(ADVENT_REWARDS[int(k[8:10])]) not in got
+                and ADVENT_REWARDS[int(k[8:10])][1] not in (U.get(ADVENT_REWARDS[int(k[8:10])][0]) or [])]
+        add("Advent", not lost, "Türchen ohne Belohnung: " + ", ".join(lost) if lost else "alle Belohnungen da", "rot")
+    except Exception as e:
+        add("Begleiter", False, "Prüfung ging nicht: " + err_text(e), "gelb")
+    scenes = [n for n in range(1, 25) if not os.path.exists(os.path.join(WEB_DIR, "pets", f"story_{n}.webp"))]
+    add("Bilder", not scenes, "Advent-Szenen fehlen: " + ", ".join(map(str, scenes)) if scenes else "alle Advent-Szenen da", "gelb")
+    bk = list_backups()
+    newest = bk[0]["name"][:10] if bk else None
+    add("Sicherung", bool(newest) and (dt.date.today() - dt.date.fromisoformat(newest)).days <= 2,
+        f"letzte Sicherung am PC: {newest}" if newest else "keine Sicherung am PC", "gelb")
+    pa = kv_get("partner", None) or {}
+    if cfg.get("partner_url"):
+        age = (time.time() - (parse_iso(pa.get("at")) or 0)) / 86400
+        add("Abgleich", age < 3, f"Daten des Partners {age:.0f} Tage alt (sein PC war so lange aus)" if age >= 1 else "Partner-Daten aktuell", "info")
+        if partner_state.get("error"):
+            add("Abgleich", False, "Partner: " + partner_state["error"], "gelb")
+    if cloud_state.get("error"):
+        add("Abgleich", False, "Cloud: " + str(cloud_state["error"]), "gelb")
+    add("Updates", True, "Update-Sperre für Gina aktiv" if PUBLISH_HOLD else "Updates für Gina freigegeben", "info")
+    return out
+
+
+def waechter_run(cfg, force=False):
+    """Daten-Prüfung + Protokoll-Funde + Bericht schreiben. Höchstens alle 6 Std (oder sofort mit force)."""
+    last = kv_get("waechter_at", None)
+    if not force and last and time.time() - (parse_iso(last) or 0) < 6 * 3600:
+        return None
+    if state.get("syncing") or (not force and TRACKER.current):
+        return None    # nie während Abgleich oder Spiel
+    kv_set("waechter_at", now_iso())
+    w_scan_log()
+    seen, areas, status = set(), set(), {}
+    for area, ok, text, sev in w_checks(cfg):
+        areas.add(area)
+        status.setdefault(area, [])
+        status[area].append(ok)
+        if not ok:
+            fp = wlog(area, text, "Daten-Prüfung", sev=sev)
+            seen.add(fp)
+            W = kv_get("waechter", {}) or {}
+            if fp in W:
+                W[fp]["src"] = "check"
+                kv_set("waechter", W)
+    w_resolve(seen, areas)
+    kv_set("waechter_status", {a: "ok" if all(v) else "fund" for a, v in status.items()})
+    rep = waechter_report(cfg)
+    try:
+        os.makedirs(REPORT_DIR, exist_ok=True)
+        with open(os.path.join(REPORT_DIR, "bericht.md"), "w", encoding="utf-8") as f:
+            f.write(rep["md"])
+        with open(os.path.join(REPORT_DIR, "bericht.json"), "w", encoding="utf-8") as f:
+            json.dump(rep["json"], f, ensure_ascii=False, indent=1)
+    except OSError as e:
+        print("  Fehler-Wächter: Bericht nicht geschrieben:", err_text(e))
+    new_red = [f for f in rep["json"]["funde"] if f["sev"] == "rot" and not f.get("fixed") and f["first"] >= (last or "")]
+    if new_red and kv_get("waechter_push_day", "") != dt.date.today().isoformat():
+        kv_set("waechter_push_day", dt.date.today().isoformat())
+        alert("health", "Gaming Recap: neuer Fehler", f"{len(new_red)} neue{'r' if len(new_red) == 1 else ''} Fehler gefunden – Details unter Einstellungen › System › Fehler-Bericht.")
+    return rep
+
+
+def waechter_report(cfg=None):
+    """Gesamtbericht (Markdown für Claude + JSON). Ampel nach dem schlimmsten offenen Fund.
+    Bereiche ohne Prüfung zählen nie als grün."""
+    W = dict(kv_get("waechter", {}) or {})
+    st = kv_get("waechter_status", {}) or {}
+    pa = kv_get("partner", None) or {}
+    pname = pa.get("name") or "Partner"
+    for f in pa.get("w") or []:   # Funde des Partners: gleiche Fehler zusammenführen, sonst eigener Eintrag
+        if not isinstance(f, dict) or not f.get("text"):
+            continue
+        fp = w_fp(f.get("area") or "", w_scrub(f.get("text")), w_scrub(f.get("where") or "", 120))
+        if fp in W:
+            W[fp] = dict(W[fp], who=sorted(set(W[fp].get("who") or []) | {pname}), dev=sorted(set(W[fp].get("dev") or []) | set(f.get("dev") or [])))
+        else:
+            W[fp] = {"area": w_scrub(f.get("area"), 60), "text": w_scrub(f.get("text")), "where": w_scrub(f.get("where"), 120), "sev": f.get("sev") if f.get("sev") in W_SEV else "gelb",
+                     "first": str(f.get("first") or ""), "last": str(f.get("last") or ""), "n": int(f.get("n") or 1), "who": [pname], "dev": list(f.get("dev") or []), "ver": "?"}
+    funde = sorted(({"fp": k, **v} for k, v in W.items()), key=lambda f: (bool(f.get("fixed")), W_SEV.get(f["sev"], 1), f["last"]), reverse=False)
+    open_ = [f for f in funde if not f.get("fixed")]
+    worst = min((W_SEV.get(f["sev"], 1) for f in open_ if f["sev"] != "info"), default=None)
+    ampel = "rot" if worst == 0 else "gelb" if worst == 1 or not st else "grün"
+    gen = now_iso()
+    j = {"erstellt": gen, "version": VERSION, "release": updater.local_release(BASE, VERSION), "ampel": ampel,
+         "zuletzt_geprueft": kv_get("waechter_at", None), "bereiche": st, "funde": funde[:200]}
+    L = [f"# Gaming Recap – Fehler-Bericht", "", f"Erstellt: {gen} · Version {VERSION} ({j['release']}) · Ampel: **{ampel.upper()}**",
+         f"Zuletzt geprüft: {j['zuletzt_geprueft'] or 'noch nie'}", "", "## Bereiche", ""]
+    L += [f"- {a}: {'geprüft, ok' if s == 'ok' else 'geprüft, Funde'}" for a, s in sorted(st.items())] or ["- noch nicht geprüft"]
+    for title, items in (("Offen", [f for f in open_ if f["sev"] != "info"]), ("Hinweise", [f for f in open_ if f["sev"] == "info"]),
+                         ("Behoben (letzte 14 Tage)", [f for f in funde if f.get("fixed") and f["fixed"] >= (dt.date.today() - dt.timedelta(days=14)).isoformat()])):
+        L += ["", f"## {title} ({len(items)})", ""]
+        for f in items[:60]:
+            L.append(f"- [{f['sev']}] **{f['area']}** – {f['text']}" + (f" ({f['where']})" if f.get("where") else "")
+                     + f" · {f['n']}× · {'/'.join(f.get('who') or [])} · {'/'.join(f.get('dev') or [])} · zuerst {f['first'][:16]} · zuletzt {f['last'][:16]} · `{f['fp']}`")
+    return {"md": "\n".join(L) + "\n", "json": j}
 
 
 def offline_watchdog(cfg, force=False):
@@ -4196,7 +4743,7 @@ def shared_data(cfg, games):
         "advent": kv_get("advent", {}) or {}, "wishes": kv_get("wishes", []) or [], "wish_done": kv_get("wish_done", {}) or {},
         "surprises": kv_get("surprises", []) or [], "capsule": kv_get("capsule", {}) or {}, "pins": kv_get("pins", []) or [],
         "features": kv_get("features", {}) or {}, "dates": kv_get("dates", {}) or {}, "fx": kv_get("fx", {}) or {},
-        "seen_new": kv_get("seen_new", "") or "", "visits": kv_get("visits", []) or [], "pairs": kv_get("pairs", {}) or {}, "pet_names": {"acc": PET_ACC, "hab": PET_HAB}, "countdowns": countdowns(), "plans": kv_get("plans", []) or [], "plan_resp": kv_get("plan_resp", {}) or {},
+        "seen_new": kv_get("seen_new", "") or "", "visits": kv_get("visits", []) or [], "pairs": kv_get("pairs", {}) or {}, "cats": kv_get("cats", {}) or {}, "pet_names": {"acc": PET_ACC, "hab": PET_HAB}, "countdowns": countdowns(), "plans": kv_get("plans", []) or [], "plan_resp": kv_get("plan_resp", {}) or {},
         "meta": load_meta(), "hltb": hltb.load(APP_DB),
         "sessions": tracker.load_sessions(APP_DB, int(time.time()) - 800 * 86400),
         "csessions": load_console_sessions(int(time.time()) - 800 * 86400),
@@ -4211,6 +4758,8 @@ def shared_data(cfg, games):
         "me_name": (cfg.get("user_name") or "").strip(),
         "me_duo": me_duo(cfg) if (cfg.get("partner_url") and cfg.get("partner_code")) else None,
         "greets": kv_get("greets", []) or [], "push_topic": (cfg.get("push_topic") or "").strip() or None, "partner_url": (cfg.get("partner_url") or "").strip() or None,
+        # nur im verschlüsselten data.enc: damit das Handy „Wir zwei“ ohne PC lesen/schreiben kann (partner_live.enc)
+        "partner_code": (cfg.get("partner_code") or "").strip() or None,
         "ui": kv_get("ui", {}) or {}, "ghist": game_history(), "pet": pet_state(cfg), "pet_raw": kv_get("pet", {}) or {}, "pet_imgs": sorted(n for n in os.listdir(os.path.join(WEB_DIR, "pets")) if n.endswith(".webp")) if os.path.isdir(os.path.join(WEB_DIR, "pets")) else [],
         "trophies": read_json(EXTRAS_PATH, {}).get("trophies") or [],
         "free_games": read_json(EXTRAS_PATH, {}).get("free") or [],
@@ -4371,10 +4920,10 @@ def cloud_sync(force=False):
     try:
         gh = cloud.GitHub(cfg["gh_repo"], cfg["gh_token"])
         gh.info()
-        deletes, applied = [], 0
+        deletes, applied, batch = [], 0, {}
         for item in gh.list_edits():
             try:
-                applied += apply_remote_edits(cloud.decrypt(gh.read_file(item), cfg["cloud_pass"]))
+                applied += apply_remote_edits(cloud.decrypt(gh.read_file(item), cfg["cloud_pass"]), batch)
             except ValueError:
                 print("  Cloud: Änderung vom Handy mit falschem Passwort verworfen")
             deletes.append(item["path"])
@@ -4413,7 +4962,7 @@ def cloud_sync(force=False):
         if cn and cn_hash != cloud_state.get("cn_hash"):
             files.update(cn)
         pub_release = None
-        if cfg.get("publish_updates"):  # Updates für weitergegebene Installationen (nur Programmdateien, keine Daten/Keys)
+        if cfg.get("publish_updates") and not PUBLISH_HOLD:  # Updates für weitergegebene Installationen (nur Programmdateien, keine Daten/Keys)
             pf = updater.program_files(BASE)
             man = updater.manifest(pf, VERSION)
             pub_release = man["release"]
@@ -4682,6 +5231,11 @@ class Handler(BaseHTTPRequestHandler):
             if not self._local():
                 return self._send(403, {"error": "Nur am PC"})
             return self._send(200, {"text": error_report(load_config())})
+        if path == "/api/waechter":
+            if not self._local():
+                return self._send(403, {"error": "Nur am PC"})
+            r = waechter_report(load_config())
+            return self._send(200, dict(r["json"], md=r["md"]))
         if path == "/api/backup/local":
             if not self._local():
                 return self._send(403, {"error": "Nur am PC"})
@@ -4691,7 +5245,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(403, {"error": "Nur am PC"})
             cfg = load_config()
             return self._send(200, {"version": VERSION, "release": updater.local_release(BASE, VERSION), "source": update_source(cfg),
-                                    "publisher": bool(cfg.get("publish_updates")), "published": cloud_state.get("pub_release"),
+                                    "publisher": bool(cfg.get("publish_updates")), "published": cloud_state.get("pub_release"), "hold": PUBLISH_HOLD,
                                     "auto": cfg.get("auto_update", True), **{k: v for k, v in update_state.items()}})
         if path == "/api/log":
             if not self._local():
@@ -4870,6 +5424,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"autostart": set_autostart(bool(body.get("on")))})
             except Exception as e:
                 return self._send(500, {"error": err_text(e)})
+        if path == "/api/clientlog":   # Fehler-Wächter: Fehler aus der App (PC-Browser oder Handy im WLAN)
+            _clientlog["n"] = _clientlog["n"] + 1 if time.time() - _clientlog["t"] < 3600 else 1
+            if _clientlog["n"] == 1:
+                _clientlog["t"] = time.time()
+            if _clientlog["n"] <= 60:
+                wlog(body.get("area") or "App", body.get("text") or "", body.get("where") or "", device="PC" if self._local() else "Handy (WLAN)")
+            return self._send(200, {"ok": True})
+        if path == "/api/waechter/run":
+            if not self._local():
+                return self._send(403, {"error": "Nur am PC"})
+            r = waechter_run(load_config(), force=True)
+            return self._send(200, {"ampel": (r or {}).get("json", {}).get("ampel")})
         if path == "/api/kv":
             if body.get("key") not in KV_KEYS:
                 return self._send(400, {"error": "Unbekannter Schlüssel"})

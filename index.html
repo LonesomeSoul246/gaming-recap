@@ -2265,7 +2265,20 @@ async function ntfyPartner(title, message, tags=["video_game"]){
 /* ---------- Was ist neu ---------- */
 // „Was ist neu“: alles vom 22.11.2026 (Update am Morgen + großer Umbau). Antippen springt an die Stelle.
 // „Was ist neu“: alles vom 22.11.2026. Antippen springt an die Stelle.
-const CHANGELOG = [{v:"2026-11-22w4b", top:[
+const CHANGELOG = [{v:"2026-12-05", top:[
+    ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
+    ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
+    ["Spiele haben jetzt einfache deutsche Kategorien – fast überall automatisch ausgefüllt", "#/spiele"],
+    ["Im Backlog kannst du jetzt auch Konsolen-Spiele anzeigen", "#/backlog"]],
+  groups:[
+    ["Wir zwei", [["Ausflüge, Mitbringsel, Wünsche und Überraschungen kommen beim anderen auch ohne PC an", "#/freunde"],
+      ["Mitbringsel mit Zettel werden jetzt auch am Handy angezeigt", "#/freunde"]]],
+    ["Spiele", [["Kategorien kannst du bei jedem Spiel selbst ändern – deine Wahl gilt dann überall", "#/spiele"],
+      ["Spiele, die auf Steam und Xbox gleichzeitig mitgezählt wurden, zählen nur noch einmal", "#/spiele"],
+      ["Spielzeit geht nicht mehr verloren, wenn ein Spiel aus der Bibliothek verschwindet", "#/spiele"]]],
+    ["Begleiter", [["Lieblingsgenre und Boss-Schwächen zählen jetzt auch Konsolen-Spiele richtig mit", "#/begleiter"]]],
+    ["Einstellungen", [["Die App achtet jetzt selbst auf Fehler und sagt Bescheid, wenn etwas nicht stimmt", "set:sys"]]]]},
+  {v:"2026-11-22w4b", top:[
     ["Die App sieht frischer aus – und es gibt jetzt auch eine helle Variante", "set:allg"],
     ["Ab 1. Dezember wartet ein Adventskalender auf euch beide 🤫", "adv"],
     ["Eure Begleiter werden mit der Zeit richtig gute Freunde", "#/freunde"],

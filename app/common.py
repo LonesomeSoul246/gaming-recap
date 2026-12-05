@@ -99,10 +99,22 @@ def read_json(path, default):
 
 def write_json(path, obj):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
+    import threading, time as _time
+    tmp = f"{path}.{threading.get_ident()}.tmp"   # eigener Name je Thread: zwei Schreiber stören sich nicht
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(obj, f, ensure_ascii=False)
-    os.replace(tmp, path)
+    for i in range(10):   # Windows: liest gerade jemand die Datei, schlägt das Ersetzen kurz fehl („Zugriff verweigert“)
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == 9:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                raise
+            _time.sleep(0.2 * (i + 1))
 
 
 # ===== PC-Helfer: Steam-Downloads und Spielgrößen, Speicherplatz, Herunterfahren/Ruhezustand, Wake-on-LAN =====

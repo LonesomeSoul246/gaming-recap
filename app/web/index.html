@@ -1181,6 +1181,7 @@ body::after{content:"";position:fixed;right:-15vw;bottom:-25vh;width:60vw;height
 .coll{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;margin:6px 0 10px}
 .ci{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:14px;background-color:#ffffff0a;border:2px solid transparent;text-align:center}
 .ci span{font-size:24px;line-height:1.1;min-height:26px}.ci small{font-size:10px;font-weight:700;color:var(--muted);line-height:1.2}
+.ci{position:relative}.ci .pnew{position:absolute;top:4px;right:4px;font-style:normal;font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 5px;border-radius:6px;background:var(--cyan);color:#06231A}
 .ci.on{border-color:var(--acc)}.ci.lock{cursor:default;opacity:.45}.ci.hab{height:70px;justify-content:flex-end;color:#fff}.ci.hab small{color:#fff;text-shadow:0 1px 4px #000}
 .nest{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
 .nst{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:10px;border-radius:16px;background:#ffffff08;border:2px solid transparent}.nst.on{border-color:var(--acc)}.nst.new{border-color:var(--cyan);border-style:dashed}
@@ -1614,6 +1615,23 @@ function themePicker(){
 try { const t0 = JSON.parse(localStorage.getItem("gr_theme")||"null"); if (t0 && t0 !== "nacht") applyTheme(t0); } catch(e){}
 
 const edits = () => store.get("gr_edits", []);
+/* Fehler-Wächter: Fehler der App mitschreiben (PC: an den Server, Handy: mit dem nächsten Abgleich) */
+const WSEEN = new Set();
+function wReport(area, text, where){
+  try {
+    const k = `${area}|${text}|${where}`; if (WSEEN.has(k) || WSEEN.size > 30) return; WSEEN.add(k);
+    const e = {kind:"fehler", area, text:String(text||"").slice(0,300), where:String(where||"").slice(0,120), ts:Date.now()};
+    if (LOCAL) fetch("/api/clientlog", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(e)}).catch(()=>{});
+    else { const q = store.get("gr_werr", []); if (q.length < 40){ q.push(e); store.set("gr_werr", q); } }
+  } catch(_){}
+}
+window.addEventListener("error", ev => {
+  const t = ev.target;
+  if (t && t !== window && t.tagName){ const src = (t.getAttribute("src")||"").split("?")[0]; if (/pets\//.test(src)) wReport("Bild", "Eigenes Bild lädt nicht", src.slice(-80)); return; }
+  wReport("App", ev.message || "Fehler", `${location.hash || "#/"} ${String(ev.filename||"").split("/").pop()}:${ev.lineno||0}`);
+}, true);
+window.addEventListener("unhandledrejection", ev => { const r = ev.reason; if (r && /Failed to fetch|NetworkError|Load failed|abort/i.test(String(r.message||r))) return;
+  wReport("App", (r && (r.message || String(r))) || "Unbehandelter Fehler", location.hash || "#/"); });
 
 /* ================= Daten laden ================= */
 async function load(quiet){
@@ -1650,7 +1668,8 @@ async function loadCloud(force){
   }
   const snap = S.snap, meta = {...(snap.meta||{})};
   let goals = snap.goals || {}; const kvs = {year_overrides: snap.year_overrides || {}, wrapped: snap.wrapped_archive || {}, notpc: snap.notpc || {}, snotes: snap.snotes || {}, covers: snap.covers || {}, paid: snap.paid || {}, notify: snap.notify || null, critic: snap.critic || {}, plans: snap.plans || [], plan_resp: snap.plan_resp || {},
-    advent: snap.advent || {}, wishes: snap.wishes || [], wish_done: snap.wish_done || {}, surprises: snap.surprises || [], capsule: snap.capsule || {}, pins: snap.pins || [], features: snap.features || {}};
+    advent: snap.advent || {}, wishes: snap.wishes || [], wish_done: snap.wish_done || {}, surprises: snap.surprises || [], capsule: snap.capsule || {}, pins: snap.pins || [], features: snap.features || {},
+    visits: snap.visits || [], dates: snap.dates || {}, fx: snap.fx || {}, seen_new: snap.seen_new || "", pairs: snap.pairs || {}, pet: snap.pet_raw || null, cats: snap.cats || {}};
   for (const e of edits()){
     if (e.kind === "kv"){ if (e.key === "goals") goals = e.value; else kvs[e.key] = e.value; continue; }
     const k = norm(e.key); meta[k] = {...(meta[k]||{}), ...pick(e,["status","rating","note","tier","hide"]), updated:new Date(e.ts).toISOString()};
@@ -1664,7 +1683,10 @@ async function loadCloud(force){
     trophies: snap.trophies || [], free_games: snap.free_games || [],
     pc: snap.pc || {}, ago: snap.ago || null, countdowns: snap.countdowns || [], plans: kvs.plans, plan_resp: kvs.plan_resp, last_night: snap.last_night || null,
     advent: kvs.advent, wishes: kvs.wishes, wish_done: kvs.wish_done, surprises: kvs.surprises, capsule: kvs.capsule, pins: kvs.pins, features: kvs.features,
+    visits: kvs.visits, dates: kvs.dates, fx: kvs.fx, seen_new: kvs.seen_new, pairs: kvs.pairs, cats: kvs.cats, pet_names: snap.pet_names || null,
     playing:[], can_edit:false, period: p ? p.info : {period:"all"}, period_minutes: p ? p.pm : null};
+  if (kvs.pet && kvs.pet !== snap.pet_raw){ S.data.pet_raw = kvs.pet; petOverlay(kvs.pet); }   // Begleiter-Änderung wartet noch auf den PC
+  localRewards(); partnerLive();
   S.pcache = {}; S.yearPM = undefined; S.yearInfo = undefined; syncTheme();
   applyEstimate(); buildGroups(); header(); route(); flushEdits(); setTimeout(saveYearArchive, 1500);
 }
@@ -1778,7 +1800,7 @@ function autoStatus(g){
   const mp = ft.some(x=>/multi|online|pvp|mmo/.test(x)), sp = ft.some(x=>/single|einzel/.test(x));
   if ((mp && !sp) || g.genres.some(x=>/battle royale|mmo/i.test(x))) return "endlos";
   if (c && /play|spiel/.test(c)) return "angefangen";
-  return g.pcMinutes > 0 ? "angefangen" : "ungespielt";
+  return (g.pc ? g.pcMinutes : g.minutes) > 0 ? "angefangen" : "ungespielt";   // Konsolen-Spiele: Konsolen-Zeit zählt
 }
 function coverOrder(urls, extra){
   // Playnite-Cover (nur am PC erreichbar) > Steam > IGDB > Plattform-Bild
@@ -1787,6 +1809,31 @@ function coverOrder(urls, extra){
   return [...new Set([...pn, ...st, ...(extra||[]), ...nat])];
 }
 const DEFAULT_BL_STORES = ["Steam","Ubisoft","EA","GOG","Epic Games"];
+/* Kategorien: 13 deutsche Hauptkategorien (Marvin, 5.12.). Gleiche Regeln wie CAT_RULES im Server (Test: unit_cats). */
+const CAT_RULES = [["Shooter", /shooter/], ["Rollenspiel", /role-playing|\brpg\b|rollenspiel/], ["Strategie", /strateg|tactical|\brts\b|\btbs\b|moba|\b4x\b/],
+  ["Simulation", /simulat/], ["Aufbau", /city.?build|management|base.?build|colony|aufbau/], ["Survival", /survival/], ["Horror", /horror/],
+  ["Rennen", /racing|driving|rennen/], ["Sport", /\bsports?\b/], ["Kampf", /fighting|kampf/], ["Gemütlich", /puzzle|casual|card|board|music|quiz|trivia|cozy|family|gemütlich/],
+  ["Abenteuer", /adventure|point-and-click|visual novel|exploration|mystery|abenteuer/], ["Action", /action|arcade|hack and slash|beat 'em up|platform|stealth/]];
+const CATS = CAT_RULES.map(c=>c[0]);
+const catsOf = raw => { const r = (raw||[]).map(x=>String(x).toLowerCase()); let c = CAT_RULES.filter(([, rx])=>r.some(x=>rx.test(x))).map(c=>c[0]); if (c.length > 1) c = c.filter(x=>x !== "Action"); return c.slice(0, 3); };
+// Partner mit älterer Version liefert noch englische Genres: auf deutsche Kategorien umrechnen
+const catTotals = o => { const out = {}; for (const [k, v] of Object.entries(o||{})){ const c = CATS.includes(k) ? [k] : catsOf([k]); c.forEach(x=>out[x]=(out[x]||0)+v); } return out; };
+window.editCats = key => {
+  const g = S.gmap.get(key); if (!g) return; const cur = new Set(g.cats);
+  $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button><div class="eyebrow">Kategorien</div>
+    <div class="h1" style="font-size:24px;margin:4px 0 12px">${esc(g.title)}</div>
+    <div class="opts" style="justify-content:flex-start">${CATS.map(c=>`<button class="chip ${cur.has(c)?"on":""}" onclick="this.classList.toggle('on')" data-c="${c}">${c}</button>`).join("")}</div>
+    <p class="help">Bis zu 4 auswählen. Deine Auswahl gilt auf allen Plattformen und gewinnt immer gegen die automatische.</p>
+    <div class="inl" style="gap:8px"><button class="btn small" onclick="saveCats('${esc(key)}')">Speichern</button>
+      ${(S.data.cats||{})[key] ? `<button class="btn ghost small" onclick="saveCats('${esc(key)}', true)">Wieder automatisch</button>` : ""}</div>`;
+  if (!$("#info").open) $("#info").showModal();
+};
+window.saveCats = async (key, reset) => {
+  const sel = reset ? [] : [...document.querySelectorAll("#infoBody .chip.on")].map(b=>b.dataset.c).slice(0,4);
+  const all = {...(S.data.cats||{})}; if (sel.length) all[key] = sel; else delete all[key];
+  try { await saveKv("cats", all); S.data.cats = all; } catch(e){ return toast("Speichern ging nicht"); }
+  $("#info").close(); buildGroups(); openGame(key); toast(sel.length ? "Kategorien gespeichert" : "Wieder automatisch");
+};
 const backlogStores = () => ((S.data && S.data.prefs && S.data.prefs.backlog_stores) || DEFAULT_BL_STORES);
 function buildGroups(){
   const d = S.data, pm = d.period_minutes, m = new Map();
@@ -1814,7 +1861,8 @@ function buildGroups(){
       if (r.installed) g.installed = true;
       if (r.completion && !g.completion) g.completion = r.completion;
     }
-    if (r.device !== "PC") g.consoleMin = (g.consoleMin||0) + mins;
+    if (r.device !== "PC"){ g.consoleMin = (g.consoleMin||0) + mins;
+      (r.genres||[]).forEach(x=>g.genres.add(x)); (r.features||[]).forEach(x=>g.features.add(x)); }   // Kategorien auch von Konsolen-Einträgen
     const l = pdate(r.last_played); if (l && (!g.last || l > g.last)) g.last = l;
     const f = pdate(r.first_played); if (f && (!g.first || f < g.first)) g.first = f;
   }
@@ -1831,6 +1879,9 @@ function buildGroups(){
     if (man) g.covers = [man, ...g.covers.filter(u=>u!==man)];
     g.banners = coverOrder(recs.flatMap(r=>r.banners||[]), hImg).concat(g.covers.filter(c=>!c.includes("library_600x900")));
     g.genres = [...g.genres]; g.features = [...g.features]; g.devsList = [...g.devsList];
+    { const own = (d.cats||{})[g.key], rc = new Set(g.recs.flatMap(r=>r.cats||[]));
+      g.cats = own && own.length ? own : rc.size ? CATS.filter(c=>rc.has(c)) : catsOf(g.genres);
+      g.catOwn = !!(own && own.length); g.catExtra = [...new Set(g.recs.flatMap(r=>r.cat_extra||[]))]; }
     g.meta = d.meta[g.key] || {};
     g.tier = g.minutes >= 300 ? (g.meta.tier || null) : null; // Tier-Liste erst ab 5 Std
     const sr = recs.find(r=>r.steam_appid); g.appid = sr ? sr.steam_appid : null;
@@ -2214,7 +2265,20 @@ async function ntfyPartner(title, message, tags=["video_game"]){
 /* ---------- Was ist neu ---------- */
 // „Was ist neu“: alles vom 22.11.2026 (Update am Morgen + großer Umbau). Antippen springt an die Stelle.
 // „Was ist neu“: alles vom 22.11.2026. Antippen springt an die Stelle.
-const CHANGELOG = [{v:"2026-11-22w4b", top:[
+const CHANGELOG = [{v:"2026-12-05", top:[
+    ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
+    ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
+    ["Spiele haben jetzt einfache deutsche Kategorien – fast überall automatisch ausgefüllt", "#/spiele"],
+    ["Im Backlog kannst du jetzt auch Konsolen-Spiele anzeigen", "#/backlog"]],
+  groups:[
+    ["Wir zwei", [["Ausflüge, Mitbringsel, Wünsche und Überraschungen kommen beim anderen auch ohne PC an", "#/freunde"],
+      ["Mitbringsel mit Zettel werden jetzt auch am Handy angezeigt", "#/freunde"]]],
+    ["Spiele", [["Kategorien kannst du bei jedem Spiel selbst ändern – deine Wahl gilt dann überall", "#/spiele"],
+      ["Spiele, die auf Steam und Xbox gleichzeitig mitgezählt wurden, zählen nur noch einmal", "#/spiele"],
+      ["Spielzeit geht nicht mehr verloren, wenn ein Spiel aus der Bibliothek verschwindet", "#/spiele"]]],
+    ["Begleiter", [["Lieblingsgenre und Boss-Schwächen zählen jetzt auch Konsolen-Spiele richtig mit", "#/begleiter"]]],
+    ["Einstellungen", [["Die App achtet jetzt selbst auf Fehler und sagt Bescheid, wenn etwas nicht stimmt", "set:sys"]]]]},
+  {v:"2026-11-22w4b", top:[
     ["Die App sieht frischer aus – und es gibt jetzt auch eine helle Variante", "set:allg"],
     ["Ab 1. Dezember wartet ein Adventskalender auf euch beide 🤫", "adv"],
     ["Eure Begleiter werden mit der Zeit richtig gute Freunde", "#/freunde"],
@@ -2484,6 +2548,7 @@ function adventExtra(n){
 window.openAdvent = async (n, again) => {
   const A = adventState(), k = A.key(n), t = ADVENT[n], pa = S.data.partner, first = !A.opened[k], c = STORY.ch[n];
   if (first){ await saveKv("advent", {...(S.data.advent||{}), o:{...A.opened, [k]: Math.floor(Date.now()/1000)}}); sfx("door");
+    if (localRewards().length) S.pcache = {};
     if (t[0] === "j" && pa) ntfyPartner("🎄 Gemeinsames Türchen", `${S.data.me_name || "Dein Player 2"} hat das ${n}. Türchen geöffnet – jetzt du!`); }
   const fresh = (n < 24 && STORY.ch[n+1] && STORY.ch[n+1].alt && c.vote) ? voteBox(n) : "";
   $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button>
@@ -3450,12 +3515,12 @@ function renderFacts(head){
     <div style="font-weight:800;font-size:18px;margin-bottom:8px">${pcShare>=50?"PC-Gamer durch und durch.":"Die Couch gewinnt."}</div>
     ${devs.map(k=>`<div class="devrow"><span class="lbl">${k}</span><span class="trk"><div style="width:0" data-w="${devT[k]/total*100}%"></div></span><span class="v">${hrs(devT[k])}</span></div>`).join("")}</section>`;
   const gen = {};
-  for (const g of played) for (const x of g.genres) gen[x] = (gen[x]||0) + (g.devs.PC||0);
+  for (const g of played) for (const x of g.cats) gen[x] = (gen[x]||0) + (g.devs.PC||0);
   const gl = Object.entries(gen).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,6);
   if (gl.length) h += `<section class="card violetc s7 x4 reveal"><h3>Deine Gamer-DNA ${qi("dna")}</h3>
       <div class="eyebrow" style="opacity:.8">Lieblingsgenre</div><div class="mid" style="margin:4px 0 14px">${esc(gl[0][0])}</div>
       ${gl.slice(1).map(([n,v])=>`<div class="pbar"><span class="nm">${esc(n)}</span><span class="trk"><div style="width:0;background:var(--violet)" data-w="${v/gl[0][1]*100}%"></div></span><span class="v">${hrs(v)}</span></div>`).join("")}
-      <div class="minis">${played.filter(g=>g.genres.includes(gl[0][0])).slice(0,5).map(g=>`<div class="poster">${img(g.covers,g.title)}</div>`).join("")}</div>
+      <div class="minis">${played.filter(g=>g.cats.includes(gl[0][0])).slice(0,5).map(g=>`<div class="poster">${img(g.covers,g.title)}</div>`).join("")}</div>
       <div class="help">Nur PC-Spiele, Genres aus Playnite.</div></section>`;
   const dec = {};
   for (const g of played) if (g.year) { const k = Math.floor(g.year/10)*10; dec[k]=(dec[k]||0)+val(g); }
@@ -3796,7 +3861,10 @@ function libGrid(){
 /* ================= Backlog ================= */
 const notPc = g => !!((S.data||{}).notpc||{})[g.key];
 const consoleOnly = g => notPc(g) || (!g.pcMinutes && (g.consoleMin||0) > 0);
-const blGames = () => S.groups.filter(g=>g.pc && !g.hidden && g.owned && !consoleOnly(g));
+// Backlog: Standard nur PC, per Schalter alle Plattformen (Marvin, 5.12.)
+S.blAll = store.get("gr_bl_all", 0);
+const blGames = () => S.groups.filter(g=>S.blAll ? (g.pc ? g.owned && !g.hidden : g.minutes > 0 || g.recs.some(r=>r.owned !== false)) : g.pc && !g.hidden && g.owned && !consoleOnly(g));
+window.setBlAll = v => { S.blAll = v ? 1 : 0; store.set("gr_bl_all", S.blAll); route(); };
 function platChips(g){
   const seen = new Map();
   for (const r of g.recs){ const l = platLabel(r); if (!seen.has(l)) seen.set(l, 0); seen.set(l, seen.get(l) + (r.minutes||0)); }
@@ -3823,8 +3891,8 @@ function renderBacklog(){
   if (!all.length){ setView(`<div class="empty"><div class="big">📚</div><h2>Noch keine PC-Spiele</h2><p class="help">Verbinde Playnite oder Steam in den Einstellungen.</p></div>`); return; }
   const counts = {}; all.forEach(g=>counts[g.status]=(counts[g.status]||0)+1);
   const filters = [["open","Alles offen",st.open],["done","Geschafft",st.done], ...STATUS.map(s=>[s.k,`${s.e} ${s.l}`,counts[s.k]||0]).filter(x=>x[2])];
-  setView(`${blurHead("PC-Backlog", `${st.open} offen`, `${st.done} durchgespielt · ${num(st.pct)} % geschafft`, blGames().find(g=>g.status==="als_naechstes") || blGames().filter(g=>g.status==="angefangen").sort((a,b)=>(b.last||0)-(a.last||0))[0] || blGames().filter(g=>SMAP[g.status].g==="open").sort((a,b)=>(b.critic||0)-(a.critic||0))[0])}
-  ${libSeg()}<div class="bl-layout"><aside class="bl-aside">
+  setView(`${blurHead(S.blAll ? "Backlog" : "PC-Backlog", `${st.open} offen`, `${st.done} durchgespielt · ${num(st.pct)} % geschafft`, blGames().find(g=>g.status==="als_naechstes") || blGames().filter(g=>g.status==="angefangen").sort((a,b)=>(b.last||0)-(a.last||0))[0] || blGames().filter(g=>SMAP[g.status].g==="open").sort((a,b)=>(b.critic||0)-(a.critic||0))[0])}
+  ${libSeg()}<div class="seg sub" style="margin:-4px 0 12px"><button class="${S.blAll?"":"on"}" onclick="setBlAll(0)">Nur PC</button><button class="${S.blAll?"on":""}" onclick="setBlAll(1)">Alle Plattformen</button></div><div class="bl-layout"><aside class="bl-aside">
     <section class="card violetc reveal"><div class="bhero">
       <div class="ring" style="--p:${st.pct}"><div><div><b>${num(st.pct)}%</b><br><span>geschafft</span></div></div></div>
       <div class="bhero nums"><div><b>${st.done}</b><span>durch</span></div><div><b>${st.unplayed}</b><span>nie gestartet</span></div>
@@ -4072,7 +4140,7 @@ function badgeCtx(){
   const total = played.reduce((s,g)=>s+g.minutes,0);
   const maxG = played.reduce((m,g)=>Math.max(m,g.minutes),0);
   let early = 0; for (const [,s] of st.ss){ const h = new Date(s*1000).getHours(); if (h>=5 && h<9) early++; }
-  const gen = {}; for (const g of played) for (const x of g.genres) gen[x]=(gen[x]||0)+g.pcMinutes;
+  const gen = {}; for (const g of played) for (const x of g.cats) gen[x]=(gen[x]||0)+g.pcMinutes;
   const ach = Object.values((S.data.steam||{}).ach||{});
   const rare = ach.reduce((m,a)=>a.r && a.r[1]!=null ? Math.min(m,a.r[1]) : m, 101);
   const devs = new Set(played.flatMap(g=>Object.keys(g.devs)));
@@ -4491,14 +4559,39 @@ async function savePet(mut, msg){
   S.data.pet_raw = raw;
   if (msg) toast(msg);
   if (!CLOUD){ await load(true); return; }
+  petOverlay(raw, raw.act.length > before);
+  quietRoute();
+}
+// Handy: Begleiter-Änderungen sofort anzeigen, auch wenn der PC sie noch nicht übernommen hat
+function petOverlay(raw, switched){
   const P = S.data.pet = S.data.pet || {pets:[]};
-  P.hab = raw.hab || P.hab; if (raw.act.length > before) P.active = raw.act.slice(-1)[0][1];
-  P.eggs_ready = (P.eggs_ready||[]).filter(sp => !raw.pets.some(r=>r.sp===sp));
-  raw.pets.forEach(r=>{ let p = (P.pets||[]).find(x=>x.id===r.id);
+  P.hab = raw.hab || P.hab; if (switched) P.active = raw.act.slice(-1)[0][1];
+  P.eggs_ready = (P.eggs_ready||[]).filter(sp => !(raw.pets||[]).some(r=>r.sp===sp));
+  (raw.pets||[]).forEach(r=>{ let p = (P.pets||[]).find(x=>x.id===r.id);
     if (!p){ const I = PET_INFO[r.sp]; p = {id:r.id, sp:r.sp, species:I.name, stage:0, stage_name:"Ei", lvl:1, xp:0, xp_lv:0, xp_next:40, hatch:0, hatch_need:3, fav:I.fav, start:r.start}; (P.pets = P.pets||[]).push(p); }
     p.nick = r.nick || ""; p.acc = (raw.acc||{})[r.id] || null; p.acc2 = (raw.acc2||{})[r.id] || null; });
-  P.gifts_sent = raw.gifts || []; P.gift_ok = false;
-  quietRoute();
+  if (switched !== undefined){ P.gifts_sent = raw.gifts || []; P.gift_ok = false; }
+}
+/* Belohnungen nach festen Regeln sofort selbst gutschreiben (Adventskalender). Der PC rechnet dasselbe
+   und bestätigt beim nächsten Abgleich. Gleiche Tabelle wie ADVENT_REWARDS im Server (Test: unit_rules). */
+function localRewards(){
+  const P = S.data.pet; if (!P || !(P.pets||[]).length) return [];
+  const U = P.unlocked = P.unlocked || {acc:[], hab:["lichtung"], theme:[]}, o = (S.data.advent||{}).o || {}, T = todayIso(), out = [];
+  for (const k of Object.keys(o).sort()){
+    const n = +k.slice(8, 10), t = ADVENT[n]; if (!t || t[0] !== "r" || k > T) continue;
+    const list = U[t[1]] = U[t[1]] || [];
+    if (list.includes(t[2])) continue;
+    list.push(t[2]); out.push(t[2]);
+    (P.loot = P.loot || []).push({kind:t[1], val:t[2], why:`Adventskalender, ${n}. Türchen`, d:k, pending:1});
+  }
+  // Feste nach festen Regeln (wie im Server): Silvester (Hut + Raum), eigener Geburtstag (Party-Hut)
+  const st0 = (P.pets||[]).map(p=>p.start).filter(Boolean).sort()[0] || T;   // wie im Server: ab dem ersten Begleiter
+  const y = T.slice(0, 4), give = (kind, val, why, d) => { const list = U[kind] = U[kind] || [];
+    if (!list.includes(val) && d <= T && d >= st0){ list.push(val); out.push(val); (P.loot = P.loot || []).push({kind, val, why, d, pending:1}); } };
+  give("acc", "silvester", `Silvester ${y}`, `${y}-12-31`); give("hab", "silvester", `Silvester ${y}`, `${y}-12-31`);
+  const bd = String(((S.data.dates||{}).me) || ""); if (/^\d\d-\d\d$/.test(bd)) give("acc", "party", `Geburtstag ${y}`, `${y}-${bd}`);
+  P.pending = [...new Set([...(P.pending||[]), ...out])];
+  return out;
 }
 const todayIso = () => new Date().toLocaleDateString("sv-SE");
 const nowIso = () => new Date().toISOString();
@@ -4681,7 +4774,10 @@ function renderPet(){
   const pa = S.data.partner, visit = pa && pa.pet && pa.pet.stage && duoLive(pa).length && (S.data.playing||[]).length;
   const T = P.today || {}, parts = Object.entries(T.parts||{}).filter(([,v])=>v>0), rews = T.rewards||[];
   const oldBoss = b => b ? bseen[b.kind + b.from + b.id] : null;
-  let h = head + `<div class="bento">
+  // Handy: ehrlich sagen, was ohne PC sofort geht und was der PC später nachrechnet
+  const pcAge = CLOUD && S.data.last_sync ? (Date.now() - Date.parse(S.data.last_sync)) / 3600e3 : 0;
+  const pcNote = pcAge > 6 ? `<div class="card reveal" style="padding:12px 16px;margin-bottom:12px"><small class="help" style="margin:0">🖥️ Dein PC war ${pcAge > 48 ? `seit ${Math.round(pcAge/24)} Tagen` : `seit ${Math.round(pcAge)} Std`} nicht an. Türchen, Anziehen, Ausflüge und Wünsche gehen trotzdem sofort. Spielzeit, Erfahrung, Bosse und Eier rechnet er nach, sobald er wieder läuft.</small></div>` : "";
+  let h = head + pcNote + `<div class="bento">
     <section class="card s12 x8 reveal pethero">
       ${moodBubble(p)}${petStage(p, true, visit ? `<div class="pvisit">${petFig({...pa.pet}, {scale:.5})}<small>${esc(pa.name)}s ${esc(pa.pet.nick || pa.pet.stage_name)} ist zu Besuch</small></div>` : "")}
       ${g.xp ? `<div class="gainf">+${num(g.xp)} Erfahrung</div>` : ""}
@@ -4711,7 +4807,9 @@ function renderPet(){
     <div class="secttl">Accessoires ${p.stage ? "" : "<span style='text-transform:none;letter-spacing:0'>(nach dem Schlüpfen)</span>"}</div>
     ${p.stage ? `<div class="accprev"><div id="accPrev">${petFig(p, {scale:1, nofest:1})}</div><small id="accPrevT">Fahr über ein Accessoire für eine Vorschau</small></div>` : ""}
     <div class="coll">${Object.entries(PET_ACC).map(([k,[n]])=>{ const has = (U.acc||[]).includes(k);
-      return `<button class="ci ${has?"":"lock"} ${p.acc===k||p.acc2===k?"on":""}" ${has && p.stage?`onclick="setPetAcc('${p.id}','${k}')" onmouseenter="accPreview('${k}')" onmouseleave="accPreview()" onfocus="accPreview('${k}')"`:""} title="${esc(n)}"><span class="${hasImg(`acc_${k}.webp`)&&has?"img":""}">${has?accIcon(k):"🔒"}</span><small>${esc(n)}</small></button>`; }).join("")}</div>
+      const pend = (P.pending||[]).includes(k);
+      return `<button class="ci ${has?"":"lock"} ${pend?"pend":""} ${p.acc===k||p.acc2===k?"on":""}" ${has && p.stage?`onclick="setPetAcc('${p.id}','${k}')" onmouseenter="accPreview('${k}')" onmouseleave="accPreview()" onfocus="accPreview('${k}')"`:""} title="${esc(n)}"><span class="${hasImg(`acc_${k}.webp`)&&has?"img":""}">${has?accIcon(k):"🔒"}</span><small>${esc(n)}</small>${pend?`<i class="pnew">neu</i>`:""}</button>`; }).join("")}</div>
+    ${(P.pending||[]).length ? `<p class="help">✨ Neu: ${(P.pending).map(a=>esc((PET_ACC[a]||PET_HAB[a]&&[PET_HAB[a]]||[a])[0])).join(", ")} – kannst du sofort anziehen. Wird beim nächsten PC-Abgleich fest gespeichert.</p>` : ""}
     <div class="secttl">Lebensraum</div>
     <div class="coll">${Object.entries(PET_HAB).map(([k,n])=>{ const has = (U.hab||[]).includes(k);
       return `<button class="ci hab hab-${k} ${has?"":"lock"} ${P.hab===k?"on":""}" ${habStyle(k)} ${has?`onclick="setPetHab('${k}')"`:""}><span>${has?"":"🔒"}</span><small>${esc(n)}</small></button>`; }).join("")}</div>
@@ -4795,7 +4893,7 @@ function duoStreak(weeks){ // abgeschlossene Wochen: wer zuletzt gewonnen hat un
   return {who, n, wins};
 }
 function duoMatch(me, pa, both, mineN, theirsN){
-  const ga = me.genres||{}, gb = pa.genres||{}, keys = [...new Set([...Object.keys(ga), ...Object.keys(gb)])];
+  const ga = catTotals(me.genres), gb = catTotals(pa.genres), keys = [...new Set([...Object.keys(ga), ...Object.keys(gb)])];
   const sa = Object.values(ga).reduce((s,v)=>s+v,0)||1, sb = Object.values(gb).reduce((s,v)=>s+v,0)||1;
   let dot = 0, na = 0, nb = 0;
   keys.forEach(k=>{ const x = (ga[k]||0)/sa, y = (gb[k]||0)/sb; dot += x*y; na += x*x; nb += y*y; });
@@ -5289,7 +5387,7 @@ function wrappedData(){
   rows.forEach(x=>{ const ms = x.g.recs.reduce((s,r)=>s+(r.minutes||0),0) || 1;
     x.g.recs.forEach(r=>{ const share = Object.keys(x.devs).length ? (x.devs[r.device]||0) * ((r.minutes||0) / Math.max(1, x.g.recs.filter(q=>q.device===r.device).reduce((s,q)=>s+(q.minutes||0),0))) : 0;
       if (share > 0) plat[platLabel(r)] = (plat[platLabel(r)]||0) + share; }); });
-  const gen = {}; rows.forEach(x=>x.g.genres.forEach(n=>gen[n]=(gen[n]||0)+(x.devs.PC||0)));
+  const gen = {}; rows.forEach(x=>x.g.cats.forEach(n=>gen[n]=(gen[n]||0)+(x.devs.PC||0)));
   const st = sessionStats(m === "all" ? 0 : fs);
   st.ss = st.ss.filter(x=>x[1] < ts2);
   const months = {}; for (const [k,s,sec] of st.ss){ const d = new Date(s*1000), mk = `${d.getFullYear()}-${d.getMonth()}`; months[mk]=(months[mk]||0)+sec/60; }
@@ -5376,7 +5474,7 @@ function wrapSlidesInner(D){
 
   // 5 Genre: Cover-Fächer
   if (D.gen.length){
-    const gg = D.rows.filter(x=>x.g.genres.includes(D.gen[0][0])).slice(0,5).map(x=>x.g);
+    const gg = D.rows.filter(x=>x.g.cats.includes(D.gen[0][0])).slice(0,5).map(x=>x.g);
     push({bg:"#0E1B1D", html:`${full(gg[0])}${blobs("#14F0C855")}<div class="k w-in">Deine Gamer-DNA</div><div class="h w-in d1" style="font-size:clamp(40px,13cqw,76px)">${esc(D.gen[0][0])}</div>
       <p class="w-in d2">Dein Lieblingsgenre am PC mit ${hrs(D.gen[0][1])}. Danach: ${D.gen.slice(1,4).map(x=>esc(x[0])).join(", ")}.</p>
       <div class="wfan2">${gg.map((g,i)=>`<div class="poster" style="--i:${i-(gg.length-1)/2};--d:${.9+i*.12}s">${img(g.covers,g.title)}</div>`).join("")}</div>`});
@@ -5698,7 +5796,7 @@ window.openGame = key => {
       ${g.devsList.length?`<div><small>Studio</small><b>${esc(g.devsList.slice(0,2).join(", "))}</b></div>`:""}</div>
     <div class="secttl">Plattformen</div><div class="tagrow">${g.recs.map(r=>`<span class="tag"><i style="background:${pcolor(platLabel(r))}"></i>${esc(platLabel(r))} · ${r.minutes?hrs(r.minutes):"nie gespielt"}${r.family?" · geliehen":""}</span>`).join("")}</div>
     ${historyBlock(g)}${yearBlock(g)}${trophyLine(g)}${diaryBlock(g)}
-    ${g.genres.length?`<div class="secttl">Genres</div><div class="tagrow">${g.genres.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}</div>`:""}
+    <div class="secttl">Kategorien ${g.catOwn ? "<span style='text-transform:none;letter-spacing:0'>(von dir)</span>" : ""}</div><div class="tagrow">${g.cats.map(x=>`<span class="tag">${esc(x)}</span>`).join("")}${g.catExtra.map(x=>`<span class="tag" style="opacity:.7">${esc(x)}</span>`).join("")}<button class="chip" onclick="editCats('${esc(g.key)}')">${g.cats.length ? "✏️ Ändern" : "+ Kategorie"}</button></div>
     ${hltbBlock}
     ${g.ach && g.ach.t ? `<div class="secttl">Steam-Erfolge</div><div class="goal"><div class="gtop"><span>${g.ach.d} von ${g.ach.t}</span><span>${num(g.ach.d/g.ach.t*100)} %</span></div>
       <div class="gbar" style="background:#ffffff14"><div style="width:${g.ach.d/g.ach.t*100}%;background:var(--lime)"></div></div>
@@ -5828,7 +5926,9 @@ window.setHide = async (key, h) => { await saveMeta(key,{hide:h}); toast(h?"Ausg
 window.setTier = async (key, t, reopen=true) => { await saveMeta(key,{tier:t}); if (reopen && $("#detail").open) openGame(key); if (cur()==="spiele" && S.lib.view==="tier") renderLib(); };
 async function saveKv(key, value){
   const field = key === "goals" ? "goals" : key === "wrapped" ? "wrapped_archive" : key === "pet" ? "pet_raw" : key;
-  if (CLOUD){ const q = edits().filter(e=>!(e.kind==="kv" && e.key===key && !e.sent)); q.push({kind:"kv", key, value, ts:Date.now()}); store.set("gr_edits", q); S.data[field] = value; header(); flushEdits(); return; }
+  if (CLOUD){ const q = edits().filter(e=>!(e.kind==="kv" && e.key===key && !e.sent)); q.push({kind:"kv", key, value, ts:Date.now()}); store.set("gr_edits", q); S.data[field] = value; header(); flushEdits();
+    if (["advent", "visits", "wishes", "wish_done", "surprises", "capsule"].includes(key)) pushLive();
+    return; }
   await post("/api/kv", {key, value}); S.data[field] = value;
 }
 window.setRating = async (key, n) => { const g = S.gmap.get(key); await saveMeta(key,{rating: g.meta.rating===n ? 0 : n}); openGame(key); };
@@ -5844,16 +5944,16 @@ $("#detail").addEventListener("click", e => { if (e.target.id==="detail") e.targ
 let flushing = false;
 async function flushEdits(){
   if (!CLOUD || flushing || !S.snap || !S.snap.gh) return;
-  const q = edits().filter(e=>!e.sent); if (!q.length) return;
+  const q = edits().filter(e=>!e.sent), werr = store.get("gr_werr", []); if (!q.length && !werr.length) return;
   flushing = true;
   try {
     const {repo, token, branch} = S.snap.gh, ts = Date.now();
-    const body = await encryptObj({edits:q}, pass());
+    const body = await encryptObj({edits:[...q, ...werr]}, pass());
     const name = `edits/${ts}-${Math.random().toString(36).slice(2,8)}.enc`;
     const r = await fetch(`https://api.github.com/repos/${repo}/contents/${name}`, {method:"PUT",
       headers:{"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json","Content-Type":"application/json"},
       body: JSON.stringify({message:"Änderung vom Handy", content:btoa(unescape(encodeURIComponent(body))), branch})});
-    if (r.ok){ const sent = new Set(q.map(e=>e.ts)); store.set("gr_edits", edits().map(e=>sent.has(e.ts)?{...e,sent:true}:e)); }
+    if (r.ok){ const sent = new Set(q.map(e=>e.ts)); store.set("gr_edits", edits().map(e=>sent.has(e.ts)?{...e,sent:true}:e)); store.set("gr_werr", store.get("gr_werr", []).slice(werr.length)); }
   } catch(e){ /* offline: später nochmal */ }
   finally { flushing = false; header(); }
 }
@@ -5864,6 +5964,61 @@ window.sendNow = async () => {
   toast(left ? "Kein Netz – wird später gesendet" : "Gesendet – der PC übernimmt sie in ~2 Minuten");
   cloudMenu();
 };
+
+/* ================= Wir zwei ohne PC =================
+   Das Handy legt seinen Stand (Türchen, Antworten, Abstimmungen, Ausflüge) verschlüsselt mit dem
+   Partner-Code als partner_live.enc ins eigene Repo. Handy und PC des Partners lesen ihn mit.
+   Gleiche Zusammenführung wie merge_partner_live() im Server (Test: unit_live). */
+function partnerMerge(base, live){
+  if (!base || !live) return base;
+  const o = {...base}, u = (a, b) => [...new Set([...(a||[]), ...(b||[])])].sort().slice(-30);
+  o.advent = u(base.advent, live.advent); o.advent_ad = u(base.advent_ad, live.advent_ad);
+  const newer = (live.at||"") > (base.at||"");
+  for (const k of ["advent_a", "advent_v"]) o[k] = newer ? {...(base[k]||{}), ...(live[k]||{})} : {...(live[k]||{}), ...(base[k]||{})};
+  const seen = new Set((base.visits||[]).map(v=>v.id));
+  o.visits = [...(base.visits||[]), ...(live.visits||[]).filter(v=>!seen.has(v.id))].sort((a,b)=>(a.at||0)-(b.at||0)).slice(-30);
+  if ("wishes" in live){ const w = new Map((base.wishes||[]).map(x=>[x.id, x]));
+    for (const x of live.wishes||[]) if (!w.has(x.id) || (newer && !w.get(x.id).done) || x.done) w.set(x.id, x);
+    o.wishes = [...w.values()]; o.wish_done = {...(base.wish_done||{}), ...(live.wish_done||{})}; }
+  if ("surprises" in live){ const su = new Map((base.surprises||[]).map(x=>[x.id, x]));
+    for (const x of live.surprises||[]) if (!su.has(x.id) || (x.open && !su.get(x.id).open)) su.set(x.id, x);
+    o.surprises = [...su.values()].sort((a,b)=>(a.at||0)-(b.at||0)).slice(-20); }
+  if (live.capsule && (newer || !base.capsule)) o.capsule = live.capsule;
+  o.live_at = live.at; return o;
+}
+async function partnerLive(){
+  if (!CLOUD || !S.snap || !S.snap.partner_code || !S.snap.partner_url || !S.data.partner || S._plive && Date.now() - S._plive < 60e3) return;
+  S._plive = Date.now();
+  try {
+    const r = await fetch(S.snap.partner_url.replace(/\/?$/, "/") + "partner_live.enc?t=" + Date.now(), {cache:"no-store"});
+    if (!r.ok) return;
+    const live = await decryptBlob(await r.text(), S.snap.partner_code);
+    if (live.at === (S.data.partner||{}).live_at) return;
+    S.data.partner = partnerMerge(S.snap.partner || S.data.partner, live); S.pcache = {}; quietRoute();
+  } catch(e){ /* Partner hat noch keinen Handy-Stand */ }
+}
+let liveBusy = false;
+async function pushLive(){
+  if (!CLOUD || liveBusy || !S.snap || !S.snap.gh || !S.snap.partner_code) return;
+  liveBusy = true;
+  try {
+    const A = S.data.advent || {}, ans = A.a || {}, their = new Set(((S.data.partner||{}).advent_ad)||[]);
+    const live = {v:1, at: new Date().toISOString(), advent: Object.keys(A.o||{}).sort().slice(-30), advent_ad: Object.keys(ans).sort().slice(-30),
+      advent_a: Object.fromEntries(Object.entries(ans).filter(([k])=>their.has(k))), advent_v: A.v || {}, visits: (S.data.visits||[]).slice(-30)};
+    // Wünsche, Umschläge, Zeitkapsel – mit denselben Geheimhaltungs-Regeln wie am PC (Inhalt erst ab dem Termin)
+    const now = new Date().toLocaleString("sv-SE").replace(" ", "T").slice(0, 16), cap = S.data.capsule;
+    live.wishes = S.data.wishes || []; live.wish_done = S.data.wish_done || {};
+    live.surprises = (S.data.surprises||[]).map(x=>{ const op = x.reveal <= now; return {id:x.id, reveal:x.reveal, at:x.at, open:op, title:op?x.title:"", text:op?x.text:""}; }).slice(-20);
+    live.capsule = cap && cap.open ? {sealed:true, open:cap.open, at:cap.at, ...(cap.open <= now.slice(0,10) ? {text:cap.text, sealed:false} : {})} : null;
+    const {repo, token, branch} = S.snap.gh, url = `https://api.github.com/repos/${repo}/contents/partner_live.enc`,
+      H = {"Authorization":"Bearer "+token, "Accept":"application/vnd.github+json"};
+    let sha; try { const r = await fetch(url + "?ref=" + encodeURIComponent(branch||"main") + "&t=" + Date.now(), {headers:H, cache:"no-store"}); if (r.ok) sha = (await r.json()).sha; } catch(e){}
+    const body = await encryptObj(live, S.snap.partner_code);
+    await fetch(url, {method:"PUT", headers:{...H, "Content-Type":"application/json"},
+      body: JSON.stringify({message:"Wir zwei vom Handy", content: btoa(body), branch, ...(sha ? {sha} : {})})});
+  } catch(e){ /* offline: beim nächsten Mal */ }
+  finally { liveBusy = false; }
+}
 
 /* ================= Zufalls-Picker ================= */
 const PK = {pool:"open", genre:"", inst:false, len:"", mood:"", pick:null, time:0};
@@ -5910,11 +6065,11 @@ function evePlan(t){
 }
 function pickerPool(){
   return blGames().filter(g => (PK.pool==="open" ? SMAP[g.status].g==="open" : g.status===PK.pool)
-    && (!PK.genre || g.genres.includes(PK.genre)) && (!PK.inst || g.installed)
+    && (!PK.genre || g.cats.includes(PK.genre)) && (!PK.inst || g.installed)
     && (!PK.mood || MOODS[PK.mood](g)) && (!PK.len || (g.remaining!=null && (PK.len==="s" ? g.remaining<600 : PK.len==="m" ? g.remaining>=600&&g.remaining<1800 : g.remaining>=1800))));
 }
 function renderPicker(){
-  const genres = [...new Set(blGames().filter(g=>SMAP[g.status].g==="open").flatMap(g=>g.genres))].sort((a,b)=>a.localeCompare(b,"de"));
+  const genres = [...new Set(blGames().filter(g=>SMAP[g.status].g==="open").flatMap(g=>g.cats))].sort((a,b)=>a.localeCompare(b,"de"));
   const pool = pickerPool(), g = PK.pick;
   const chip = (k,l,v,f) => `<button class="chip ${PK[f]===k?"on":""}" onclick="PK.${f}='${k}';PK.pick=null;renderPicker()">${l}</button>`;
   $("#pickerBody").innerHTML = `<button class="ibtn dclose" onclick="$('#picker').close()">✕</button><div class="pk">
@@ -6154,6 +6309,7 @@ window.openSettings = async () => {
       <p class="help" style="margin-top:0">Kopie von Spielverlauf, Begleiter und Programm im Ordner <code>daten\sicherung</code>. Wird vor jedem Update automatisch angelegt. Zurückholen: <b>Zuruecksetzen.bat</b> im Ordner GamingRecap.</p>
       <div id="bkBox"><p class="help">Lade …</p></div>
       <button class="btn ghost small" type="button" onclick="makeBackup()">💾 Jetzt sichern</button></fieldset>
+    <fieldset data-tab="sys"><legend>🔍 Fehler-Wächter</legend><div id="wBox"><p class="help">Lade …</p></div></fieldset>
     <fieldset data-tab="sys"><legend>🔄 Updates</legend><div id="updBox"><p class="help">Lade …</p></div></fieldset>
     <fieldset data-tab="duo"><legend>💞 Wir zwei</legend>
       <p class="help">„Wir zwei“ verbindet zwei Gaming-Recap-Installationen: gemeinsame Spiele, wer mehr spielt, Koop-Ideen. Beide brauchen die Handy-App (GitHub) und denselben Partner-Code.</p>
@@ -6300,7 +6456,7 @@ window.openSettings = async () => {
     } catch(e){ alert("Speichern fehlgeschlagen: " + e.message); $("#saveBtn").disabled = false; }
   };
   if (!$("#settings").open) $("#settings").showModal();
-  pollDownloads(); loadUpdBox(); loadBackups();
+  pollDownloads(); loadUpdBox(); loadBackups(); loadWBox();
 };
 const FEAT_LIST = [["moment","☀️ Moment des Tages & Stimmungen"],["advent","🎄 Adventskalender"],["greetpet","💌 Grüße beim Begleiter"],["night","🌙 Licht aus & Guten Morgen"],
   ["news","✨ „Was ist neu“-Karte"],["moments","📝 Momente festhalten"],["chronik","📖 Unsere Geschichte"],["capsule","⏳ Zeitkapsel"],["wishes","🌳 Wunschbaum"],
@@ -6338,6 +6494,22 @@ window.setTab = k => {
   const sv = $("#settingsBody .savebar"); if (sv) sv.hidden = !k;
   const d = $("#settings"); if (d) d.scrollTop = 0;
 };
+async function loadWBox(){
+  const box = $("#wBox"); if (!box) return;
+  try {
+    const j = await (await fetch("/api/waechter", {cache:"no-store"})).json(), F = (j.funde||[]).filter(f=>!f.fixed && f.sev !== "info");
+    const col = {rot:"var(--bad,#ff6b6b)", gelb:"#f5c451", "grün":"var(--good,#3ddc97)"}[j.ampel] || "#aaa";
+    box.innerHTML = `<p class="help" style="margin-top:0">Prüft die App selbstständig auf Fehler (bei dir, bei ${esc(((S.data||{}).partner||{}).name||"deinem Partner")} und am Handy) und schreibt einen Bericht. Repariert nichts von allein.</p>
+      <div class="inl" style="gap:10px;align-items:center"><span style="width:14px;height:14px;border-radius:50%;background:${col};display:inline-block"></span>
+        <b>${j.ampel === "grün" ? "Alles in Ordnung" : F.length ? `${F.length} offene${F.length===1?"r":""} Punkt${F.length===1?"":"e"}` : "Noch nicht vollständig geprüft"}</b>
+        <span class="help">zuletzt geprüft: ${j.zuletzt_geprueft ? fdate(new Date(j.zuletzt_geprueft)) + ", " + new Date(j.zuletzt_geprueft).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}) : "noch nie"}</span></div>
+      ${F.length ? `<ul class="help" style="margin:8px 0 0;padding-left:18px">${F.slice(0,6).map(f=>`<li><b>${esc(f.area)}</b>: ${esc(f.text)}${(f.who||[]).length>1||((f.who||[])[0] && (f.who||[])[0] !== ((S.data||{}).me_name||"Marvin")) ? ` <i>(${esc((f.who||[]).join(", "))})</i>` : ""}</li>`).join("")}${F.length>6?`<li>… und ${F.length-6} weitere</li>`:""}</ul>` : ""}
+      <div class="inl" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn ghost small" type="button" onclick="post('/api/waechter/run',{}).then(loadWBox).then(()=>toast('Geprüft'))">Jetzt prüfen</button>
+        <button class="btn ghost small" type="button" onclick="copyWReport()">📋 Bericht für Claude kopieren</button></div>
+      <p class="help">Der Bericht liegt auch im Ordner <code>GamingRecap\\berichte</code>. Er enthält keine Keys und keine privaten Texte.</p>`;
+  } catch(e){ box.innerHTML = `<p class="help">Bericht nicht abrufbar.</p>`; }
+}
+window.copyWReport = async () => { try { const j = await (await fetch("/api/waechter")).json(); await navigator.clipboard.writeText(j.md); toast("Bericht kopiert – einfach in den Chat einfügen"); } catch(e){ toast("Kopieren ging nicht: " + e.message); } };
 async function loadUpdBox(){
   const box = $("#updBox"); if (!box) return;
   try {
@@ -6351,7 +6523,7 @@ async function loadUpdBox(){
       <div class="inl" style="gap:8px;margin-top:8px"><button class="btn ghost small" type="button" onclick="post('/api/update/check',{}).then(()=>{toast('Prüfe …');setTimeout(loadUpdBox,5000)})">Jetzt prüfen</button>
         ${u.latest && u.latest !== u.release ? `<button class="btn limeb small" type="button" onclick="post('/api/update/check',{apply:true}).then(()=>{toast('Installiere Update …');setTimeout(()=>sysWait(),3000)})">Jetzt aktualisieren</button>` : ""}</div>`
       : `<label class="check"><input type="checkbox" id="publish_updates" ${u.publisher?"checked":""}> Updates für andere bereitstellen (über deine Handy-App-Adresse)</label>
-      <p class="help">${u.publisher ? (u.published ? `Veröffentlicht: Stand ${esc(u.published)}${u.published===u.release?" ✓ aktuell":" – wird beim nächsten Upload aktualisiert"}.` : "Wird beim nächsten Upload veröffentlicht.") : "Nur Programmdateien, keine Keys und keine Daten. Andere Installationen holen sich Updates dann einmal am Tag."}</p>`);
+      <p class="help">${u.publisher && u.hold ? `⏸️ Pausiert: Andere Installationen bekommen gerade keine Updates (zuletzt veröffentlicht: Stand ${esc(u.published||"–")}).` : u.publisher ? (u.published ? `Veröffentlicht: Stand ${esc(u.published)}${u.published===u.release?" ✓ aktuell":" – wird beim nächsten Upload aktualisiert"}.` : "Wird beim nächsten Upload veröffentlicht.") : "Nur Programmdateien, keine Keys und keine Daten. Andere Installationen holen sich Updates dann einmal am Tag."}</p>`);
   } catch(e){ box.innerHTML = `<p class="help">Update-Status nicht abrufbar.</p>`; }
 }
 window.sysWait = async () => {
