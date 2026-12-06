@@ -2279,7 +2279,8 @@ async function ntfyPartner(title, message, tags=["video_game"]){
 const CHANGELOG = [{v:"2026-12-06", top:[
     ["Neue Accessoires: Hüte, Haarreifen, Schal und Kette sitzen jetzt richtig auf den Begleitern – der Schal liegt sogar hinten um den Hals", "#/begleiter"],
     ["Koppla hat zwei Köpfe – jetzt trägt auch jeder Kopf sein eigenes Accessoire", "#/begleiter"],
-    ["Kopfhörer und Ohrenschützer sitzen jetzt an den Ohren statt im Gesicht, neue Wichtelmütze", "#/begleiter"]], groups:[]},
+    ["Kopfhörer und Ohrenschützer sitzen jetzt an den Ohren statt im Gesicht, neue Wichtelmütze", "#/begleiter"],
+    ["Hüte und Schmuck bei allen 20 Begleitern auf allen Stufen einzeln eingestellt", "#/begleiter"]], groups:[]},
   {v:"2026-12-05", top:[
     ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
     ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
@@ -4471,7 +4472,7 @@ const ACC_FIT = {krone:[30,"hat"], zauberhut:[36,"hat"], muetze:[32,"hat"], pira
 // Zweiter Kopf (Koppla hat zwei Köpfe): bekommt dasselbe Accessoire
 const PET_HEAD2 = {"koppla":[[67,57,72,32],[68,58,72,30],[60,70,77,22]]};
 // Feinkorrektur je Begleiter-Bild und Sitz: [x, y] in Prozentpunkten
-const ACC_ADJ = {"moselle_1":{"hat":[0,-5],"halo":[0,-3]},"moselle_2":{"hat":[0,-5],"halo":[0,-3]},"moselle_3":{"hat":[-2,-9],"halo":[-2,-6]},"koppla_1":{"hat":[0,-2]},"koppla_1b":{"hat":[0,-2]},"koppla_3":{"hat":[-3,-7],"halo":[-3,-5]},"koppla_3b":{"hat":[3,-7],"halo":[3,-5]}};
+const ACC_ADJ = {"moselle_1":{"hat":[0,-5],"halo":[0,-3]},"moselle_2":{"hat":[0,-5],"halo":[0,-3]},"moselle_3":{"hat":[-2,-9],"halo":[-2,-6]},"koppla_1":{"hat":[0,-2]},"koppla_1b":{"hat":[0,-2]},"koppla_3":{"hat":[-3,-7],"halo":[-3,-5]},"koppla_3b":{"hat":[3,-7],"halo":[3,-5]},"brasu_3":{"hat":[3,-4],"halo":[3,-3]},"neruma_3":{"hat":[0,-6],"halo":[0,-4]},"crysto_3":{"hat":[6,-6],"halo":[6,-4],"head":[3,0],"neck":[3,0]},"nocti_3":{"hat":[0,-8],"halo":[0,-6]},"frostel_3":{"hat":[3,-6],"halo":[3,-4]},"bluma_3":{"hat":[4,-10],"halo":[4,-8],"head":[2,-3]},"sola_3":{"hat":[16,-4],"halo":[16,-2],"head":[15,0],"neck":[15,0],"eyes":[15,0]},"herzi_3":{"hat":[16,-6],"halo":[16,-4],"head":[14,0],"neck":[12,0],"eyes":[14,0]},"tavik_3":{"hat":[0,-5],"halo":[0,-4]},"kairo_3":{"hat":[0,-6],"halo":[0,-4]},"moru_3":{"hat":[0,-10],"halo":[0,-8],"neck":[0,4]},"crysto_2":{"hat":[0,-5],"halo":[0,-3]},"nocti_2":{"hat":[0,-5],"halo":[0,-3]}};
 const hasImg = n => ((S.data||{}).pet_imgs||[]).includes(n);
 const accIcon = id => hasImg(`acc_${id}.webp`) ? `<img src="pets/acc_${id}.webp" alt="">` : (PET_ACC[id]||["",""])[1];
 const bossIcon = b => hasImg(`boss_${b.id}.webp`) ? `<img src="pets/boss_${b.id}.webp" alt="" ${b.secret ? 'class="ysil"' : ""}>` : b.icon;
@@ -6688,6 +6689,30 @@ async function rundgangPc(force){
   try { await post("/api/rundgang", {runs: res}); } catch(e){}
   return res;
 }
+// Selbsttest nach jedem Update (6.12.): einmal pro neuer Version und Gerät jede Seite unsichtbar aufbauen.
+// Kaputte Seiten melden sich über den Fehler-Wächter sofort (Push), statt dass es erst jemand bemerkt.
+async function updateSmoke(){
+  try {
+    const build = CHANGELOG[0].v + "|" + [...document.scripts].reduce((n, x) => n + (x.text || "").length, 0);
+    if (store.get("gr_smoke", "") === build || !S.data || document.hidden) return;
+    store.set("gr_smoke", build);
+    const real = $("#view"), ghost = document.createElement("div"), keepCur = window.cur, keepR = S.rendered, keepSk = S._sk, keepQ = S.quiet;
+    ghost.style.cssText = "position:absolute;left:-99999px;top:0;width:390px;visibility:hidden"; real.id = "view_real"; ghost.id = "view"; document.body.appendChild(ghost);
+    const bad = [];
+    try {
+      for (const [r] of ROUTES){
+        window.cur = () => r; S.rendered = null; S.quiet = true;
+        try { ({uebersicht:renderOverview, spiele:renderLib, backlog:renderBacklog, statistik:renderStats, freunde:renderFriends, begleiter:renderPet, wrapped:renderWrapped})[r](); }
+        catch(e){ bad.push(r); wReport("Seite", `${r}: ${e && e.message || e}`, "Selbsttest nach Update"); }
+        await new Promise(res => setTimeout(res, 30));
+      }
+    } finally {
+      window.cur = keepCur; ghost.remove(); real.id = "view"; S.rendered = keepR; S._sk = keepSk; S.quiet = keepQ;
+    }
+    return bad;
+  } catch(e){}
+}
+if (!/[?&]selbsttest=/.test(location.search)) setTimeout(() => updateSmoke().then(bad => { if (bad) try { quietRoute(); } catch(e){} }), 6000);
 window.rundgangJetzt = async () => { toast("Rundgang läuft – dauert etwa eine Minute"); await rundgangPc(true); toast("Rundgang fertig"); if ($("#wBox")) loadWBox(); };
 // PC: einmal am Tag, wenn 5 Min. nichts angeklickt wurde und kein Spiel läuft
 if (LOCAL && !/[?&]selbsttest=/.test(location.search)){

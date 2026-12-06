@@ -5528,7 +5528,15 @@ class Handler(BaseHTTPRequestHandler):
             if _clientlog["n"] == 1:
                 _clientlog["t"] = time.time()
             if _clientlog["n"] <= 60:
-                wlog(body.get("area") or "App", body.get("text") or "", body.get("where") or "", device="PC" if self._local() else "Handy (WLAN)")
+                area = body.get("area") or "App"
+                known = set((kv_get("waechter", {}) or {}).keys())
+                fp = wlog(area, body.get("text") or "", body.get("where") or "", device="PC" if self._local() else "Handy (WLAN)",
+                          sev="rot" if area in ("Seite", "Karte") else "gelb")
+                if area in ("Seite", "Karte") and fp not in known:   # kaputte Seite/Karte: sofort melden, nicht erst im Bericht
+                    try:
+                        alert("health", "⚠️ Gaming Recap: Fehler in der App", f"{area}: {w_scrub(body.get('text') or '', 120)}", "#/einstellungen")
+                    except Exception:
+                        pass
             return self._send(200, {"ok": True})
         if path == "/api/rundgang":   # Ergebnis des Oberflächen-Rundgangs aus der App
             if not self._local():
