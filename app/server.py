@@ -942,14 +942,18 @@ def apply_mirrors(games):
     if not ids:
         return games
     if set(found) - set(known):
-        try:
-            local_backup("vor_spiegel")
-        except Exception as e:
-            print("  Sicherung vor Spiegel-Korrektur:", err_text(e))
+        def plan():
+            have = kv_get("mirrors", {}) or {}
+            return [[k, v.get("title")] for k, v in found.items() if k not in have]
+
+        def apply(new):
+            k_ = kv_get("mirrors", {}) or {}
+            k_.update({k: dict(found[k], at=now_iso()) for k, _ in new})
+            kv_set("mirrors", k_)
+        if data_repair("xbox-spiegel", plan, apply,
+                       lambda n: "Doppelt gezählt (Xbox spiegelt Steam), zählt nicht mehr: " + ", ".join(str(t) for _, t in n)) is None:
             return games
-        known.update({k: dict(v, at=now_iso()) for k, v in found.items() if k not in known})
-        kv_set("mirrors", known)
-        print("  Doppelt gezählt (Xbox spiegelt Steam), zählt nicht mehr: " + ", ".join(v["title"] for v in found.values()))
+        known = kv_get("mirrors", {}) or {}
     con = history_con()
     with con:
         for gid in known:
@@ -965,26 +969,78 @@ def apply_mirrors(games):
     return [g for g in games if g["id"] not in known]
 
 
-def repair_history_drops():
-    """Einmalig: Tage, an denen die Spielzeit eines Spiels gesunken ist, auf den bisher höchsten Wert anheben."""
-    if kv_get("dropfix_v1"):
-        return 0
+def repair_log_path():
+    return os.path.join(DATA_DIR, "reparaturen.json")
+
+
+def data_repair(name, plan, apply, describe, verify=None):
+    """Datenreparatur umkehrbar machen (Abschnitt E, 6.12.). plan() findet, was zu ändern ist (leer = nichts zu tun).
+    Nur wenn etwas zu tun ist: geschützte Sicherung „…_vor-reparatur-<name>“ → apply(änderungen) → Eintrag im Logbuch
+    daten/reparaturen.json (was geändert, alte Werte, wie zurück) → Nachprüfung (verify() bzw. plan() muss danach leer sein).
+    Rückgabe: die Änderungen ([] = nichts zu tun) oder None, wenn keine Sicherung möglich war (dann wird nichts geändert)."""
+    changes = plan()
+    if not changes:
+        return []
+    try:
+        bk = local_backup("vor-reparatur-" + name)
+    except Exception as e:
+        print(f"  Reparatur {name}: Sicherung ging nicht ({err_text(e)}) – ohne Sicherung wird nichts repariert")
+        return None
+    extra = apply(changes) or {}
+    try:
+        rest = (verify or plan)()
+        check = "ok" if not rest else f"{len(rest)} Stellen noch auffällig"
+    except Exception as e:
+        check = "Nachprüfung ging nicht: " + err_text(e)
+    entry = {"name": name, "at": now_iso(), "version": VERSION, "was": describe(changes), "anzahl": len(changes),
+             "vorher": json.loads(json.dumps(changes[:500], default=str)), "sicherung": bk,
+             "zurueck": f"Zuruecksetzen.bat starten und die Sicherung „{bk}“ wählen (Stand direkt vor der Reparatur). "
+                        "Die alten Werte stehen außerdem unter „vorher“.",
+             "nachpruefung": check}
+    entry.update(json.loads(json.dumps(extra, default=str)))
+    log = read_json(repair_log_path(), [])
+    log = (log if isinstance(log, list) else []) + [entry]
+    write_json(repair_log_path(), log[-100:])
+    print(f"  Reparatur {name}: {entry['was']} · Sicherung {bk} · Nachprüfung: {check}")
+    return changes
+
+
+def repair_log():
+    log = read_json(repair_log_path(), [])
+    return [{k: v for k, v in e.items() if k != "vorher"} for e in (log if isinstance(log, list) else [])][::-1]
+
+
+def _drops_plan():
     con = history_con()
     rows = con.execute("SELECT id, day, minutes FROM snapshots ORDER BY id, day").fetchall()
+    con.close()
     fix, cur_id, top = [], None, 0
     for gid, day, m in rows:
         if gid != cur_id:
             cur_id, top = gid, m
             continue
         if m < top - 5:
-            fix.append((top, day, gid))
+            fix.append([gid, day, m, top])   # Spiel, Tag, alt, neu
         else:
             top = max(top, m)
-    if fix:
+    return fix
+
+
+def repair_history_drops():
+    """Einmalig: Tage, an denen die Spielzeit eines Spiels gesunken ist, auf den bisher höchsten Wert anheben."""
+    if kv_get("dropfix_v1"):
+        return 0
+
+    def apply(fix):
+        con = history_con()
         with con:
-            con.executemany("UPDATE snapshots SET minutes = ? WHERE day = ? AND id = ?", fix)
-        print(f"  Verlauf: {len(fix)} gesunkene Werte korrigiert (" + ", ".join(sorted({g for _, _, g in fix}))[:120] + ")")
-    con.close()
+            con.executemany("UPDATE snapshots SET minutes = ? WHERE day = ? AND id = ?", [(new, day, gid) for gid, day, _, new in fix])
+        con.close()
+    fix = data_repair("verlauf", _drops_plan, apply,
+                      lambda f: f"{len(f)} gesunkene Spielzeiten auf den bisher höchsten Wert angehoben ("
+                                + ", ".join(sorted({x[0] for x in f}))[:120] + ")")
+    if fix is None:
+        return 0
     kv_set("dropfix_v1", {"at": now_iso(), "fixed": len(fix)})
     return len(fix)
 
@@ -994,30 +1050,45 @@ def repair_history_once(cur_games):
     if kv_get("repair_v1"):
         return 0
     games = {g["id"]: g for g in cur_games}
-    con = history_con()
-    days = [r[0] for r in con.execute("SELECT DISTINCT day FROM snapshots ORDER BY day")][-31:]
-    fixed = []
-    for a, b in zip(days, days[1:]):
-        A = dict(con.execute("SELECT id, minutes FROM snapshots WHERE day = ?", (a,)).fetchall())
-        for gid, m in con.execute("SELECT id, minutes FROM snapshots WHERE day = ?", (b,)).fetchall():
-            g = games.get(gid)
-            if not g or g.get("device") == "PC" or gid not in A or m <= A[gid]:
-                continue
-            lp = parse_iso(g.get("last_played"))
-            if lp and lp < dt.datetime.combine(dt.date.fromisoformat(a), dt.time()).timestamp() - STALE_H * 3600:
-                fixed.append((gid, m - A[gid], a, b, norm_title(g["title"])))
-    with con:
-        for gid, gain, a, b, k in fixed:
-            con.execute("UPDATE snapshots SET minutes = minutes + ? WHERE id = ? AND day <= ?", (gain, gid, a))
-    con.close()
-    if fixed:
+
+    def plan():
+        con = history_con()
+        days = [r[0] for r in con.execute("SELECT DISTINCT day FROM snapshots ORDER BY day")][-31:]
+        fixed = []
+        for a, b in zip(days, days[1:]):
+            A = dict(con.execute("SELECT id, minutes FROM snapshots WHERE day = ?", (a,)).fetchall())
+            for gid, m in con.execute("SELECT id, minutes FROM snapshots WHERE day = ?", (b,)).fetchall():
+                g = games.get(gid)
+                if not g or g.get("device") == "PC" or gid not in A or m <= A[gid]:
+                    continue
+                lp = parse_iso(g.get("last_played"))
+                if lp and lp < dt.datetime.combine(dt.date.fromisoformat(a), dt.time()).timestamp() - STALE_H * 3600:
+                    fixed.append([gid, m - A[gid], a, b, norm_title(g["title"])])
+        con.close()
+        return fixed
+
+    def apply(fixed):
+        con = history_con()
+        with con:
+            for gid, gain, a, b, k in fixed:
+                con.execute("UPDATE snapshots SET minutes = minutes + ? WHERE id = ? AND day <= ?", (gain, gid, a))
+        con.close()
         cc = console_con()
+        gone = []
         with cc:
             for gid, gain, a, b, k in fixed:
                 s0 = dt.datetime.combine(dt.date.fromisoformat(b), dt.time()).timestamp()
-                cc.execute("DELETE FROM console_sessions WHERE game_key = ? AND start >= ? AND start < ?", (k, s0, s0 + 86400))
+                q = (k, s0, s0 + 86400)
+                cur = cc.execute("SELECT * FROM console_sessions WHERE game_key = ? AND start >= ? AND start < ?", q)
+                cols = [d[0] for d in cur.description]
+                gone += [dict(zip(cols, r)) for r in cur.fetchall()]
+                cc.execute("DELETE FROM console_sessions WHERE game_key = ? AND start >= ? AND start < ?", q)
         cc.close()
-        print("  Nachmeldungen korrigiert:", ", ".join(f"{k} ({g} Min, {b})" for _, g, a, b, k in fixed))
+        return {"entfernte_sessions": gone[:500]}   # damit sie sich auch einzeln zurückholen lassen
+    fixed = data_repair("nachmeldungen", plan, apply,
+                        lambda f: "Nachmeldungen der Konsolen aus der Statistik genommen: " + ", ".join(f"{k} ({g} Min, {b})" for _, g, a, b, k in f))
+    if fixed is None:
+        return 0
     # Lücke vor dem letzten Stand (PC war aus, z. B. GTA VI vom 19.–21.11.): Konsolenzeit auf die Tage verteilen
     con = history_con()
     days = [r[0] for r in con.execute("SELECT DISTINCT day FROM snapshots ORDER BY day")]
@@ -1582,24 +1653,35 @@ def repair_phantom_eggs():
     (Art nie als Ei verdient, noch ohne Erfahrung). Echte Fortschritte werden nie angefasst."""
     if kv_get("eggfix_v1"):
         return []
-    raw = kv_get("pet", {}) or {}
-    pets = raw.get("pets") or []
-    removed = []
-    if len(pets) > 1:
+
+    def plan():
+        raw = kv_get("pet", {}) or {}
+        pets = raw.get("pets") or []
+        if len(pets) <= 1:
+            return []
         st = pet_state(load_config(), force=True)
         earned = {l["val"] for l in st.get("loot") or [] if l.get("kind") == "egg"}
         xp = {p["id"]: p.get("xp", 0) for p in st.get("pets") or []}
-        drop = {p["id"] for p in pets[1:] if p["sp"] not in earned and not xp.get(p["id"])}
-        if drop:
-            removed = [p["sp"] for p in pets if p["id"] in drop]
-            raw = dict(raw, pets=[p for p in pets if p["id"] not in drop],
-                       act=[a for a in raw.get("act") or [] if a[1] not in drop],
-                       acc={k: v for k, v in (raw.get("acc") or {}).items() if k not in drop},
-                       acc2={k: v for k, v in (raw.get("acc2") or {}).items() if k not in drop})
-            kv_set("pet", raw)
-            _pet_cache["v"] = None
-            cloud_state["pending"] = True
-            print("  Begleiter: Fehler-Eier entfernt:", ", ".join(removed))
+        return [p for p in pets[1:] if p["sp"] not in earned and not xp.get(p["id"])]
+
+    def apply(gone):
+        raw = kv_get("pet", {}) or {}
+        drop = {p["id"] for p in gone}
+        old = {"acc": {k: v for k, v in (raw.get("acc") or {}).items() if k in drop},
+               "acc2": {k: v for k, v in (raw.get("acc2") or {}).items() if k in drop},
+               "act": [a for a in raw.get("act") or [] if a[1] in drop]}
+        raw = dict(raw, pets=[p for p in raw.get("pets") or [] if p["id"] not in drop],
+                   act=[a for a in raw.get("act") or [] if a[1] not in drop],
+                   acc={k: v for k, v in (raw.get("acc") or {}).items() if k not in drop},
+                   acc2={k: v for k, v in (raw.get("acc2") or {}).items() if k not in drop})
+        kv_set("pet", raw)
+        _pet_cache["v"] = None
+        cloud_state["pending"] = True
+        return {"entfernt_dazu": old}
+    gone = data_repair("eier", plan, apply, lambda g: "Fehler-Eier entfernt: " + ", ".join(p["sp"] for p in g))
+    if gone is None:
+        return []
+    removed = [p["sp"] for p in gone]
     kv_set("eggfix_v1", {"at": now_iso(), "removed": removed})
     return removed
 
@@ -1659,18 +1741,24 @@ def pet_soft_reset():
     """Einmalig: Begleiter-Spiel neu starten. Nur das erste Tier bleibt (geschlüpft, Level 5); Statistik bleibt unberührt."""
     if kv_get("pet_reset_v1"):
         return False
-    raw = kv_get("pet", {}) or {}
-    pets = raw.get("pets") or []
-    kv_set("pet_reset_v1", now_iso())
-    if not pets:
-        return False
     T = dt.date.today().isoformat()
-    first = dict(pets[0], start=T)
-    kv_set("pet", {"pets": [first], "act": [[T, first["id"]]], "acc": {}, "hab": "lichtung", "gifts": [],
-                   "epoch": T, "base": {first["id"]: pet_xp_for(5)}})
+
+    def apply(old):
+        first = dict(old[0]["pets"][0], start=T)
+        kv_set("pet", {"pets": [first], "act": [[T, first["id"]]], "acc": {}, "hab": "lichtung", "gifts": [],
+                       "epoch": T, "base": {first["id"]: pet_xp_for(5)}})
+    done = data_repair("begleiter-neustart", lambda: [kv_get("pet", {})] if (kv_get("pet", {}) or {}).get("pets") else [], apply,
+                       lambda o: "Begleiter-Spiel neu gestartet (nur das erste Tier bleibt)",
+                       verify=lambda: [] if (kv_get("pet", {}) or {}).get("epoch") == T else ["epoch"])
+    if done is None:
+        return False
+    kv_set("pet_reset_v1", now_iso())
+    if not done:
+        return False
     kv_set("pet_seen", None)
     _pet_cache["v"] = None
-    print(f"  Begleiter-Spiel neu gestartet: {PET_SPECIES.get(first['sp'], {}).get('name', first['sp'])} bleibt mit Level 5")
+    first = (kv_get("pet", {}) or {}).get("pets", [{}])[0]
+    print(f"  Begleiter-Spiel neu gestartet: {PET_SPECIES.get(first.get('sp'), {}).get('name', first.get('sp'))} bleibt mit Level 5")
     return True
 
 
@@ -3982,11 +4070,60 @@ def backup_dir():
     return os.path.join(DATA_DIR, "sicherung")
 
 
+# Sicherungen mit diesen Namensteilen werden nie automatisch aufgeräumt: der Stand vor einem Zurücksetzen
+# und vor einer Datenreparatur muss immer zurückholbar bleiben (Abschnitt E, 6.12.).
+BACKUP_KEEP_TAGS = ("vor-zuruecksetzen", "vor-reparatur")
+
+
+def backup_protected(name):
+    return any(t in name for t in BACKUP_KEEP_TAGS)
+
+
+def _backup_name(tag):
+    name = dt.datetime.now().strftime("%Y-%m-%d_%H%M") + "_" + re.sub(r"[^A-Za-z0-9_-]", "", tag)[:30]
+    n, i = name, 2
+    while os.path.exists(os.path.join(backup_dir(), n)):   # zwei Sicherungen in derselben Minute: nicht überschreiben
+        n, i = f"{name}-{i}", i + 1
+    return n
+
+
+def _backup_program(d):
+    for rel, b in updater.program_files(BASE).items():
+        q = os.path.join(d, "programm", *rel.split("/"))
+        os.makedirs(os.path.dirname(q), exist_ok=True)
+        with open(q, "wb") as f:
+            f.write(b)
+
+
+def _backup_order(n):
+    """Reihenfolge der Sicherungen: Minute aus dem Namen, innerhalb derselben Minute nach Entstehung."""
+    p = os.path.join(backup_dir(), n)
+    try:
+        t = os.path.getmtime(os.path.join(p, "sicherung.json"))
+    except OSError:
+        t = os.path.getmtime(p)
+    return (n[:15], t, n)
+
+
+def _backup_names():
+    if not os.path.isdir(backup_dir()):
+        return []
+    return sorted((n for n in os.listdir(backup_dir()) if os.path.isdir(os.path.join(backup_dir(), n))), key=_backup_order)
+
+
+def _rotate_backups(keep):
+    """Nur gewöhnliche Sicherungen aufräumen (die ältesten zuerst). Geschützte bleiben immer."""
+    olds = [n for n in _backup_names() if not backup_protected(n)]
+    for n in olds[:-keep] if keep else []:
+        shutil.rmtree(os.path.join(backup_dir(), n), ignore_errors=True)
+
+
 def local_backup(tag="manuell", keep=6):
     """Sicherung auf diesem PC: Datenbanken (sauber über die SQLite-Backup-Funktion), Daten-Dateien
-    (ohne config.json – Keys bleiben, wo sie sind) und die Programmdateien. Die ältesten werden aufgeräumt."""
+    (ohne config.json – Keys bleiben, wo sie sind) und die Programmdateien. Die ältesten werden aufgeräumt,
+    außer den geschützten (vor Zurücksetzen / vor Reparatur)."""
     import sqlite3
-    name = dt.datetime.now().strftime("%Y-%m-%d_%H%M") + "_" + re.sub(r"[^A-Za-z0-9_-]", "", tag)[:30]
+    name = _backup_name(tag)
     d = os.path.join(backup_dir(), name)
     os.makedirs(os.path.join(d, "daten"), exist_ok=True)
     for db in (HISTORY_DB, APP_DB):
@@ -3999,50 +4136,107 @@ def local_backup(tag="manuell", keep=6):
         p = os.path.join(DATA_DIR, n)
         if os.path.isfile(p) and n.endswith(".json") and n != os.path.basename(CONFIG_PATH):
             shutil.copy2(p, os.path.join(d, "daten", n))
-    for rel, b in updater.program_files(BASE).items():
-        q = os.path.join(d, "programm", *rel.split("/"))
-        os.makedirs(os.path.dirname(q), exist_ok=True)
-        with open(q, "wb") as f:
-            f.write(b)
-    write_json(os.path.join(d, "sicherung.json"), {"at": now_iso(), "tag": tag, "version": VERSION})
-    olds = sorted(n for n in os.listdir(backup_dir()) if os.path.isdir(os.path.join(backup_dir(), n)))
-    for n in olds[:-keep]:
-        shutil.rmtree(os.path.join(backup_dir(), n), ignore_errors=True)
+    _backup_program(d)
+    write_json(os.path.join(d, "sicherung.json"), {"at": now_iso(), "tag": tag, "version": VERSION, "geschuetzt": backup_protected(name)})
+    _rotate_backups(keep)
     return name
 
 
 def list_backups():
     out = []
     if os.path.isdir(backup_dir()):
-        for n in sorted(os.listdir(backup_dir()), reverse=True):
+        for n in reversed(_backup_names()):
             p = os.path.join(backup_dir(), n)
             if os.path.isdir(p):
                 size = sum(os.path.getsize(os.path.join(a, f)) for a, _, fs in os.walk(p) for f in fs)
-                out.append({"name": n, "mb": round(size / 1e6, 1)})
+                out.append({"name": n, "mb": round(size / 1e6, 1), "geschuetzt": backup_protected(n)})
+    return out
+
+
+def print_backups():
+    """Für Zuruecksetzen.bat: nummerierte Liste. Enter = die neueste, die nicht selbst ein „vor dem Zurücksetzen“ ist."""
+    bk = list_backups()
+    if not bk:
+        print("  Keine Sicherung gefunden.")
+    for i, b in enumerate(bk, 1):
+        print(f"  {i:2d}  {b['name']}" + ("   (Stand vor einem Zuruecksetzen)" if "vor-zuruecksetzen" in b["name"] else ""))
+
+
+def _server_running():
+    import socket as _s
+    with _s.socket() as c:
+        c.settimeout(1)
+        return c.connect_ex(("127.0.0.1", PORT)) == 0
+
+
+def _data_files_to_move():
+    """Was beim Zurücksetzen aus daten/ beiseitegelegt wird: genau die Dateien, die eine Sicherung enthält
+    (Datenbanken samt Journal, Daten-JSON ohne config.json). Unterordner (sicherung, app_sicherung …) bleiben."""
+    dbs = {os.path.basename(HISTORY_DB), os.path.basename(APP_DB)}
+    out = []
+    for n in sorted(os.listdir(DATA_DIR)):
+        p = os.path.join(DATA_DIR, n)
+        if not os.path.isfile(p) or n == os.path.basename(CONFIG_PATH):
+            continue
+        if n.endswith(".json") or n in dbs or any(n.startswith(db + "-") for db in dbs):
+            out.append(n)
     return out
 
 
 def restore_local(name="latest"):
-    """Zurückspielen (nur bei beendetem Gaming Recap, über Zuruecksetzen.bat): Programm + Daten aus der Sicherung."""
-    names = [b["name"] for b in list_backups()]
-    if not names:
+    """Zurückspielen (nur bei beendetem Gaming Recap, über Zuruecksetzen.bat): Programm + Daten aus der Sicherung.
+    Nichts wird gelöscht: Der aktuelle Stand wird in eine geschützte Sicherung „…_vor-zuruecksetzen“ verschoben
+    (Daten) bzw. kopiert (Programm) und lässt sich von dort genauso zurückholen.
+    name: Name, Nummer aus print_backups() oder „latest“ (= neueste, die kein „vor-zuruecksetzen“ ist)."""
+    bk = [b["name"] for b in list_backups()]
+    if not bk:
         print("Keine Sicherung gefunden.")
         return False
-    name = names[0] if name in ("latest", "", None) else name
+    if name in ("latest", "", None):
+        cand = [n for n in bk if "vor-zuruecksetzen" not in n]
+        name = cand[0] if cand else bk[0]
+    elif str(name).isdigit():
+        i = int(name)
+        if not 1 <= i <= len(bk):
+            print("Keine Sicherung mit Nummer", name)
+            return False
+        name = bk[i - 1]
     d = os.path.join(backup_dir(), name)
-    if not os.path.isdir(d):
+    if not os.path.isdir(d) or os.sep in name or "/" in name or ".." in name:
         print("Sicherung nicht gefunden:", name)
         return False
-    local_backup("vor-zuruecksetzen")   # auch den aktuellen Stand nicht verlieren
-    for root in ("programm", "daten"):
-        base = os.path.join(d, root)
-        for a, _, fs in os.walk(base):
-            for f in fs:
-                rel = os.path.relpath(os.path.join(a, f), base)
-                dst = os.path.join(BASE if root == "programm" else DATA_DIR, rel)
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(os.path.join(a, f), dst)
+    if _server_running():
+        print("Gaming Recap läuft noch. Bitte erst beenden (Einstellungen › System › Beenden), dann noch einmal.")
+        return False
+    keep = os.path.join(backup_dir(), _backup_name("vor-zuruecksetzen"))
+    os.makedirs(os.path.join(keep, "daten"), exist_ok=True)
+    _backup_program(keep)
+    moved = []
+    try:
+        for n in _data_files_to_move():
+            shutil.move(os.path.join(DATA_DIR, n), os.path.join(keep, "daten", n))
+            moved.append(n)
+        write_json(os.path.join(keep, "sicherung.json"), {"at": now_iso(), "tag": "vor-zuruecksetzen", "version": VERSION,
+                                                          "geschuetzt": True, "ersetzt_durch": name})
+        for root in ("programm", "daten"):
+            base = os.path.join(d, root)
+            for a, _, fs in os.walk(base):
+                for f in fs:
+                    rel = os.path.relpath(os.path.join(a, f), base)
+                    dst = os.path.join(BASE if root == "programm" else DATA_DIR, rel)
+                    os.makedirs(os.path.dirname(dst), exist_ok=True)
+                    shutil.copy2(os.path.join(a, f), dst)
+    except Exception as e:
+        # Halber Stand ist schlimmer als keiner: beiseitegelegte Daten zurück an ihren Platz
+        for n in moved:
+            try:
+                shutil.copy2(os.path.join(keep, "daten", n), os.path.join(DATA_DIR, n))
+            except OSError:
+                pass
+        print("Zurücksetzen abgebrochen:", err_text(e), "– der bisherige Stand ist wieder da (Kopie in", os.path.basename(keep) + ")")
+        return False
     print("Zurückgesetzt auf", name)
+    print("Der bisherige Stand liegt in", os.path.basename(keep), "(lässt sich genauso zurückholen).")
     return True
 
 
@@ -4386,6 +4580,19 @@ def w_checks(cfg):
     newest = bk[0]["name"][:10] if bk else None
     add("Sicherung", bool(newest) and (dt.date.today() - dt.date.fromisoformat(newest)).days <= 2,
         f"letzte Sicherung am PC: {newest}" if newest else "keine Sicherung am PC", "gelb")
+    if cloud_ready(cfg):   # tägliche Online-Sicherung (backup.enc), Abschnitt E
+        bd = cloud_state.get("backup_day")
+        try:
+            age_b = (dt.date.today() - dt.date.fromisoformat(bd)).days if bd else None
+        except ValueError:
+            age_b = None
+        add("Sicherung", age_b is not None and age_b <= 2,
+            f"Online-Sicherung zuletzt am {bd}" if bd else "noch keine Online-Sicherung", "gelb")
+    rl = repair_log()
+    if rl:
+        bad_r = [e for e in rl[:10] if e.get("nachpruefung") != "ok"]
+        add("Sicherung", not bad_r, f"Datenreparatur „{bad_r[0]['name']}“: {bad_r[0]['nachpruefung']}" if bad_r
+            else f"letzte Datenreparatur „{rl[0]['name']}“ am {rl[0]['at'][:10]}, nachgeprüft", "gelb")
     pa = kv_get("partner", None) or {}
     if cfg.get("partner_url"):
         age = (time.time() - (parse_iso(pa.get("at")) or 0)) / 86400
@@ -4984,6 +5191,32 @@ def restore_backup(b):
     return n
 
 
+def check_cloud_backup(cfg):
+    """Online-Sicherung prüfen, ohne etwas zu ändern: backup.enc holen, entschlüsseln und mit dem jetzigen Stand
+    vergleichen (nur Anzahlen, keine Inhalte). ok = lesbar, höchstens 2 Tage alt, keine Tabelle leer, die hier Daten hat."""
+    if not cloud_ready(cfg):
+        return {"ok": False, "fehler": "Handy-Cloud ist nicht eingerichtet."}
+    gh = cloud.GitHub(cfg["gh_repo"], cfg["gh_token"])
+    try:
+        b = cloud.decrypt(gh.read_file({"path": "backup.enc"}), cfg["cloud_pass"])
+    except FileNotFoundError:
+        return {"ok": False, "fehler": "Noch keine Online-Sicherung vorhanden."}
+    except ValueError:
+        return {"ok": False, "fehler": "Online-Sicherung passt nicht zum Cloud-Passwort."}
+    return compare_backup(b, build_backup())
+
+
+def compare_backup(b, live):
+    cnt = lambda x: {t: len(d.get("rows") or []) for t, d in (x.get("tables") or {}).items()}
+    have, now_ = cnt(b), cnt(live)
+    tab = {t: [have.get(t, 0), now_.get(t, 0)] for t in sorted(set(have) | set(now_))}
+    leer = [t for t, (x, y) in tab.items() if y and not x]
+    age_h = (time.time() - (parse_iso(b.get("at")) or 0)) / 3600
+    probs = ([f"leer im Backup: {', '.join(leer)}"] if leer else []) + ([f"{age_h / 24:.0f} Tage alt"] if age_h > 48 else [])
+    return {"ok": not probs, "at": b.get("at"), "alter_std": round(age_h, 1), "tabellen": tab,
+            "aenderungen": len(b.get("snapshot_changes") or []), "probleme": probs}
+
+
 def cloud_notify_files(cfg):
     """Dateien für die Benachrichtigungen ohne PC (GitHub Action): Skript + Einstellungen (keine Geheimnisse)."""
     if not (cfg.get("push_topic") or "").strip():
@@ -5401,7 +5634,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/backup/local":
             if not self._local():
                 return self._send(403, {"error": "Nur am PC"})
-            return self._send(200, {"list": list_backups()})
+            return self._send(200, {"list": list_backups(), "reparaturen": repair_log()[:20]})
+        if path == "/api/backup/check":   # Online-Sicherung lesen und vergleichen (ändert nichts)
+            if not self._local():
+                return self._send(403, {"error": "Nur am PC"})
+            try:
+                return self._send(200, check_cloud_backup(load_config()))
+            except Exception as e:
+                return self._send(500, {"error": err_text(e)})
         if path == "/api/update":
             if not self._local():
                 return self._send(403, {"error": "Nur am PC"})
@@ -5867,6 +6107,9 @@ def restart_server(stop=False, guard=False):
 
 
 def main():
+    if "--list-backups" in sys.argv:
+        print_backups()
+        return
     if "--restore" in sys.argv:
         i = sys.argv.index("--restore")
         restore_local(sys.argv[i + 1] if len(sys.argv) > i + 1 else "latest")

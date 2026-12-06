@@ -1,9 +1,9 @@
 {
  "version": "1.0",
- "release": "d0c3e504fb",
- "at": 1796570468,
+ "release": "598aa4cb97",
+ "at": 1796582949,
  "files": {
-  "server.py": "5210e939194f995741e460d74e42c1aceae9b734d8b63aeb0af73980fd545ae7",
+  "server.py": "88387241d3ecd3fd9a493cf2f710ec2873ba342eaee7af970fa1f04d00b00424",
   "cloud.py": "4c2aa8e65f6e680134f6582d1cccebd3aedaac7433ea4c5defee792b36ff80f1",
   "common.py": "1dd4436d8a02ca0ed009e2e1a1adced198da4972464123fc99a89dd8b89001dc",
   "extras.py": "19e1bc344644d36fb848562aa75c85570fbbc59fba7a5ab0cce42b8405b45034",
@@ -17,7 +17,7 @@
   "Start.bat": "c84a577cd800126a086370d02d516343c5cc9eda2e08e67abfa736860143362b",
   "Start mit Fenster.bat": "c81fc23d9ed171f29d65af910e05abee25257b89cd76c29f14d4aaa6fb5c8e42",
   "ANLEITUNG.txt": "4b3ad30ac7360bd14472efb82149c818816f4b2000fae2a929ab1ac349b134ad",
-  "web/index.html": "5e9c3eecf10886ce20e49d05dfb007751527f685f734d33f63a0a0960840bec1",
+  "web/index.html": "2516b3f9c885b184c5ecd1a51e1cf6604d15479cbe42a7a2e6b0462f5195cf70",
   "web/sw.js": "bb592e5ee3839a4937e6e3ac0a589878d0e7afc1e7b302b825c946e2374415b9",
   "web/manifest.webmanifest": "93efa98539ecb97f826275d0c4dacf3a141b4d819d391845e3b594a5e40d8554",
   "web/icon-192.png": "184c59cc5b50b08f224664619358e7ca5ae9eb7ae427d300a2a6044faa28c5dd",
@@ -288,7 +288,7 @@
   "web/acc_sitz.json": "50fec40966aa83beda0f6d8a3a6199582a1567b3302c3ba3e01b78e2b896f8ca"
  },
  "extra": {
-  "Zuruecksetzen.bat": "a68a764ecfba7a6d092f9d8cf435853464be28359e7e4455ec80db776f9dbe7e",
+  "Zuruecksetzen.bat": "0c87ec7421e3529b969ec64b5062dd865b5e11ccc25a45a852dad40e56247d10",
   "cloudjob/cloudnotify.py": "ad212587bc3ef4767c9a696faf35a4ba5ff7fb1694b6a4e39fa74755759de37d",
   "cloudjob/gr-notify.yml": "dd4217943b7a0645c3384a2a3576d46a13c93273e1503d514bc73115560aecf1"
  }
