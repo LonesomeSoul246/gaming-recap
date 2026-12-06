@@ -5187,6 +5187,19 @@ def public_config(cfg):
     return out
 
 
+_GZ = {"key": None, "val": None}
+
+
+def _gzip_cached(body):
+    """Gepackte Fassung; die große App-Datei wird nur einmal je Änderung gepackt."""
+    import gzip, hashlib as _h
+    if len(body) > 100000:
+        k = _h.sha1(body).digest()
+        if _GZ["key"] != k:
+            _GZ.update(key=k, val=gzip.compress(body, 6))
+        return _GZ["val"]
+    return gzip.compress(body, 6)
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "GamingRecap/" + VERSION
 
@@ -5207,8 +5220,14 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(body, ensure_ascii=False).encode("utf-8")
         elif isinstance(body, str):
             body = body.encode("utf-8")
+        gz = len(body) > 2048 and not ctype.startswith("image/") and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        if gz:   # schneller Start, besonders am Handy im WLAN (App-Datei ~680 KB → ~210 KB)
+            body = _gzip_cached(body)
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")

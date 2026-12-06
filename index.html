@@ -3188,7 +3188,7 @@ window.openDuoMonth = k => {
   list.forEach(e=>Object.entries(e.games).forEach(([x,m])=>g[x]=(g[x]||0)+m)); const top = Object.entries(g).sort((a,b)=>b[1]-a[1]).slice(0,3);
   const best = [...list].sort((a,b)=>b.min-a.min)[0], mo = chronicle().filter(e=>e.d.startsWith(k) && ["moment","duo","theirs"].includes(e.kind));
   const gr = (S.data.greets||[]).filter(x=>isoDay(new Date(x.at*1000)).startsWith(k)).length, M = MONTHS[Number(k.slice(5)) - 1];
-  $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button>${storyScene(hashN(k) % 24 + 1)}
+  $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button>${storyScene(`hab_zuhause_${SEASON_OF(Number(k.slice(5)) - 1)}`)}
     <div class="eyebrow" style="margin-top:12px">Euer ${M}</div><div class="h1" style="font-size:clamp(26px,6vw,36px);margin:4px 0 10px">${list.length ? `${list.length} Abend${list.length === 1 ? "" : "e"} zusammen` : "Ein ruhiger Monat"}</div>
     ${list.length ? `<p class="advtxt">Zusammen <b>${hrs(min)}</b> im selben Spiel${top[0] ? `, am meisten <b>${esc(titleK(top[0][0]))}</b>` : ""}.${best ? ` Euer längster Abend: ${fdate(new Date(best.day + "T12:00"))} mit ${hrs(best.min)}.` : ""}</p>` : `<p class="advtxt">Diesen Monat hattet ihr keinen gemeinsamen Abend – vielleicht plant ihr gleich einen?</p>`}
     ${top.map(([x,m])=>`<div class="pbar"><span class="nm">${esc(titleK(x))}</span><span class="v" style="margin-left:auto">${hrs(m)}</span></div>`).join("")}
