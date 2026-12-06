@@ -2273,7 +2273,8 @@ async function ntfyPartner(title, message, tags=["video_game"]){
 // „Was ist neu“: alles vom 22.11.2026 (Update am Morgen + großer Umbau). Antippen springt an die Stelle.
 // „Was ist neu“: alles vom 22.11.2026. Antippen springt an die Stelle.
 const CHANGELOG = [{v:"2026-12-06", top:[
-    ["Neue Accessoires: Hüte, Haarreifen, Schal und Kette sitzen jetzt richtig auf den Begleitern – der Schal liegt sogar hinten um den Hals", "#/begleiter"]]},
+    ["Neue Accessoires: Hüte, Haarreifen, Schal und Kette sitzen jetzt richtig auf den Begleitern – der Schal liegt sogar hinten um den Hals", "#/begleiter"],
+    ["Koppla hat zwei Köpfe – jetzt trägt auch jeder Kopf sein eigenes Accessoire", "#/begleiter"]]},
   {v:"2026-12-05", top:[
     ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
     ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
@@ -4460,8 +4461,10 @@ const ACC_FIT = {krone:[30,"hat"], zauberhut:[36,"hat"], muetze:[32,"hat"], pira
   party:[22,"hat"], kapitaen:[36,"hat"], diadem:[30,"hat"], blumen:[34,"hat"], headset:[40,"head"], halo:[34,"halo"], schleife:[22,"hat"], brille:[30,"eyes"], herz:[30,"neck"],
   herzreif:[32,"hat"], hasenohren:[34,"hat"], sonnenhut:[42,"hat"],
   schal:[34,"neck"], geweih:[38,"hat"], ohrenschuetzer:[40,"head"], wichtel:[36,"hat"], lichterkette:[42,"neck"], sternkrone:[32,"hat"], zuckerstange:[24,"side"], silvester:[30,"eyes"], hexenhut:[40,"hat"]};
+// Zweiter Kopf (Koppla hat zwei Köpfe): bekommt dasselbe Accessoire
+const PET_HEAD2 = {"koppla":[[67,57,72,32],[68,58,72,30],[60,70,77,22]]};
 // Feinkorrektur je Begleiter-Bild und Sitz: [x, y] in Prozentpunkten
-const ACC_ADJ = {};
+const ACC_ADJ = {"moselle_1":{"hat":[0,-5],"halo":[0,-3]},"moselle_2":{"hat":[0,-5],"halo":[0,-3]},"moselle_3":{"hat":[-2,-9],"halo":[-2,-6]},"koppla_1":{"hat":[0,-2]},"koppla_1b":{"hat":[0,-2]},"koppla_3":{"hat":[-3,-7],"halo":[-3,-5]},"koppla_3b":{"hat":[3,-7],"halo":[3,-5]}};
 const hasImg = n => ((S.data||{}).pet_imgs||[]).includes(n);
 const accIcon = id => hasImg(`acc_${id}.webp`) ? `<img src="pets/acc_${id}.webp" alt="">` : (PET_ACC[id]||["",""])[1];
 const bossIcon = b => hasImg(`boss_${b.id}.webp`) ? `<img src="pets/boss_${b.id}.webp" alt="" ${b.secret ? 'class="ysil"' : ""}>` : b.icon;
@@ -4479,12 +4482,14 @@ function petFig(p, opts={}){
   let acc = "", back = "";
   const slotOf = a => { const k = (ACC_FIT[a]||[0,"hat"])[1]; return k === "halo" ? "hat" : k; };
   const worn = [p.acc || party, p.acc2].filter(Boolean).filter((a, i, L) => i === 0 || slotOf(a) !== slotOf(L[0]));
+  const heads = [head].concat(((PET_HEAD2[p.sp]||[])[Math.max(0,p.stage-1)]) ? [PET_HEAD2[p.sp][Math.max(0,p.stage-1)]] : []);
+  heads.forEach((head, hi) => {
   for (const a of worn){
   if (a && p.stage && !opts.sil){
     if (hasImg(`acc_${a}.webp`)){
       const [w0, kind] = ACC_FIT[a] || [30,"hat"];
       const hs = Math.max(.7, Math.min(1.35, (head[3]||40) / 40)), w = Math.round(w0 * hs * (kind==="eyes" ? 1.25 : 1));
-      const fh = Math.max(8, head[2] - head[1]), chin = head[2] + fh * .68, adj = (ACC_ADJ[`${p.sp}_${p.stage}`]||{})[kind] || [0,0];
+      const fh = Math.max(8, head[2] - head[1]), chin = head[2] + fh * .68, adj = (ACC_ADJ[`${p.sp}_${p.stage}${hi?'b':''}`]||{})[kind] || [0,0];
       const pos = {hat:[head[0], head[1] + 7, "-50%,-93%"], head:[head[0], head[1] + fh * .55, "-50%,-50%"], halo:[head[0], head[1] - 6, "-50%,-50%"],
         eyes:[head[0], head[2], "-50%,-50%"], neck:[head[0], chin, "-50%,-30%"], side:[head[0] + (head[3]||40) * .62, head[2] + fh * .35, "-50%,-50%"]}[kind];
       const sty = `left:${pos[0] + adj[0]}%;top:${pos[1] + adj[1]}%;width:${w}cqw;height:${w}cqw;transform:translate(${pos[2]})`;
@@ -4497,6 +4502,7 @@ function petFig(p, opts={}){
     }
   }
   }
+  });
   return `<div class="pwrap ${p.stage?"":"egg"} ${p.aura && !opts.sil ? "aura" : ""} ${opts.cls||""}" style="--s:${((opts.scale || petScale(p)) * petNorm(p, !opts.scale)).toFixed(3)};--wob:${p.stage?0:(p.hatch||0)}">
     ${back}<img class="pimg ${p.shiny?"shiny":""} ${opts.sil?"sil":""}" src="${petSrc(p.sp, p.stage)}" alt="${esc(p.stage_name||"")}" draggable="false">${acc}</div>`;
 }
