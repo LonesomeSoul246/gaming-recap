@@ -1959,7 +1959,11 @@ function route(){
   S._sk = sk;
   const same = S.rendered === cur();
   if (!S.quiet && !same && v){ v.classList.remove("pg"); void v.offsetWidth; v.classList.add("pg"); }
-  ({uebersicht:renderOverview, spiele:renderLib, backlog:renderBacklog, statistik:renderStats, aktivitaet:renderStats, freunde:renderFriends, begleiter:renderPet, wrapped:renderWrapped})[cur()]();
+  try { ({uebersicht:renderOverview, spiele:renderLib, backlog:renderBacklog, statistik:renderStats, aktivitaet:renderStats, freunde:renderFriends, begleiter:renderPet, wrapped:renderWrapped})[cur()](); }
+  catch(e){   // Seite kaputt: nie leer stehen lassen – Hinweis zeigen und an den Fehler-Wächter melden
+    try { wReport("Seite", `${cur()}: ${e && e.message || e}`, (e && e.stack || "").split("\n")[1] || ""); } catch(_){}
+    if (v) v.innerHTML = `<section class="card"><h3>Hier ist gerade etwas kaputt</h3><p class="help">Der Fehler ist schon gemeldet. Die anderen Seiten funktionieren weiter.</p><button class="btn" onclick="location.reload()">Neu laden</button></section>`;
+  }
   S.rendered = cur();
   afterRender();
   try { petFab(); } catch(e){}
@@ -2275,7 +2279,7 @@ async function ntfyPartner(title, message, tags=["video_game"]){
 const CHANGELOG = [{v:"2026-12-06", top:[
     ["Neue Accessoires: Hüte, Haarreifen, Schal und Kette sitzen jetzt richtig auf den Begleitern – der Schal liegt sogar hinten um den Hals", "#/begleiter"],
     ["Koppla hat zwei Köpfe – jetzt trägt auch jeder Kopf sein eigenes Accessoire", "#/begleiter"],
-    ["Kopfhörer und Ohrenschützer sitzen jetzt an den Ohren statt im Gesicht, neue Wichtelmütze", "#/begleiter"]]},
+    ["Kopfhörer und Ohrenschützer sitzen jetzt an den Ohren statt im Gesicht, neue Wichtelmütze", "#/begleiter"]], groups:[]},
   {v:"2026-12-05", top:[
     ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
     ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
@@ -2317,7 +2321,7 @@ function whatsNewCard(){
   const li = ([t, go]) => `<li><button class="nlink" onclick="newsGo('${go}')">${esc(t)}</button></li>`;
   return `<section class="card reveal wnew"><button class="ibtn dclose" onclick="newsDone('${c.v}')" title="Gelesen" aria-label="Schließen">✕</button>
     <div class="ch"><span class="ic">${ICONS.wrap}</span><h3>Was ist neu</h3></div><ul>${c.top.map(li).join("")}</ul>
-    <details class="nall"><summary>Alles anzeigen</summary>${c.groups.map(([g, L])=>`<div class="secttl">${esc(g)}</div><ul>${L.map(li).join("")}</ul>`).join("")}</details>
+    ${(c.groups||[]).length ? `<details class="nall"><summary>Alles anzeigen</summary>${(c.groups||[]).map(([g, L])=>`<div class="secttl">${esc(g)}</div><ul>${L.map(li).join("")}</ul>`).join("")}</details>` : ""}
     <button class="btn ghost small" style="margin-top:10px" onclick="newsDone('${c.v}')">Gelesen</button></section>`;
 }
 
@@ -3355,17 +3359,19 @@ function spaceCard(onlyLow){
     ${sp.slice(0, onlyLow ? 4 : 10).map(x=>`<div class="spr"><div><b>${esc(x.t)}</b><small>${x.done ? "durchgespielt" : x.idle != null ? `zuletzt vor ${x.idle >= 365 ? Math.floor(x.idle/365) + " J." : Math.round(x.idle/30) + " Mon."}` : ""}${x.drive ? " · " + esc(x.drive) : ""}</small></div><em>${num(x.gb,1)} GB</em>
       ${LOCAL && x.appid ? `<a class="chip" href="steam://uninstall/${esc(x.appid)}">Deinstallieren</a>` : ""}</div>`).join("")}` : ""}</section>`;
 }
+// Eine kaputte Karte darf nie die ganze Seite lahmlegen: Fehler melden (Wächter), Karte weglassen
+function safeCard(fn, name){ try { return fn() || ""; } catch(e){ try { wReport("Karte", `${name}: ${e && e.message || e}`, location.hash); } catch(_){} return ""; } }
 function renderOverviewInner(){
   const c = ovCtx();
   let h = todayHead() + playingBanner();
   if (!c.played.length){ setView(h + emptyState()); return; }
-  h += accGiftCard() + giftCard() + whatsNewCard() + adventCard() + monthWrapCard() + capsuleCard(false) + momentPrompt();
+  h += [accGiftCard, giftCard, whatsNewCard, adventCard, monthWrapCard, () => capsuleCard(false), momentPrompt].map(f => safeCard(f, f.name || "Kapsel")).join("");
   // Aufräumen (Thread 7): Start zeigt nur Hinweise. Zockabende planen → Wir zwei › Zusammen, Releases → Spiele › Entdecken
-  const tc = [planAll().length ? planCard() : "", feedCard(), agoCard()].filter(Boolean);
+  const tc = [safeCard(() => planAll().length ? planCard() : "", "planCard"), safeCard(feedCard, "feedCard"), safeCard(agoCard, "agoCard")].filter(Boolean);
   if (tc.length) h += `<div class="mcols">${tc.join("")}</div>`;   // zwei Spalten, jede Karte nur so hoch wie ihr Inhalt
   h += `<div class="secthead"><div class="h2">Deine Zahlen</div>${periodChips()}</div>` + periodNotice();
-  h += seasonCard() + `<div class="bento">` + heroCard(c) + funSpot(c) + saleBanner()
-    + recentRail() + `</div>`;   // Top 5, Plattformen → Rückblick › Zahlen; Backlog → Spiele
+  h += safeCard(seasonCard, "seasonCard") + `<div class="bento">` + safeCard(() => heroCard(c), "heroCard") + safeCard(() => funSpot(c), "funSpot") + safeCard(saleBanner, "saleBanner")
+    + safeCard(recentRail, "recentRail") + `</div>`;   // Top 5, Plattformen → Rückblick › Zahlen; Backlog → Spiele
   // „Dein PC“ (Fernbedienung, Downloads) entfernt – Marvin 5.12.
   setView(h);
   setTimeout(startSpot, 50);
