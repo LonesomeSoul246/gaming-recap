@@ -1,7 +1,7 @@
 // Gaming Recap – Service Worker (nur in der Handy-App auf GitHub Pages aktiv)
 // App-Dateien und Bilder kommen sofort aus dem Speicher (schneller Start), werden im Hintergrund aktualisiert.
 // Daten (data.enc usw.) immer frisch aus dem Netz, bei Funkloch aus dem Speicher.
-const CACHE = "gaming-recap-5c9b47e3c76f";
+const CACHE = "gaming-recap-f128f755e649";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", e => {

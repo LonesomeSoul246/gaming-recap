@@ -2283,19 +2283,32 @@ async function ntfyPartner(title, message, tags=["video_game"]){
 /* ---------- Was ist neu ---------- */
 // „Was ist neu“: alles vom 22.11.2026 (Update am Morgen + großer Umbau). Antippen springt an die Stelle.
 // „Was ist neu“: alles vom 22.11.2026. Antippen springt an die Stelle.
-const CHANGELOG = [{v:"2026-12-06b", top:[
+const CHANGELOG = [{v:"2026-12-06c", top:[
+    ["Alle Hüte, Haarreifen, Brillen und Halsschmuck neu gezeichnet – sie sitzen jetzt richtig auf den Begleitern, der Schal liegt sogar hinten um den Hals", "#/begleiter"],
+    ["Autumo, Frostius, Blossom, Solero, Vexa und Aeru neu gezeichnet – endlich gestochen scharf", "#/begleiter"],
+    ["Eure Band-Punkte sind jetzt bei euch beiden gleich: Grüße, Raid-Siege und Überraschungen von euch beiden zählen mit", "#/freunde"],
     ["Eure Antworten aus dem Adventskalender bleiben in eurer Geschichte – auch nach Weihnachten", "story"],
-    ["Im Januar könnt ihr alle Kapitel und Antworten im Advent-Reiter noch in Ruhe nachlesen", "adv"],
-    ["Silvester: Das Feuerwerk kommt auch, wenn du die App erst kurz nach Mitternacht öffnest", "#/uebersicht"]], groups:[]},
-  {v:"2026-12-06", top:[
-    ["Neue Accessoires: Hüte, Haarreifen, Schal und Kette sitzen jetzt richtig auf den Begleitern – der Schal liegt sogar hinten um den Hals", "#/begleiter"],
-    ["Koppla hat zwei Köpfe – jetzt trägt auch jeder Kopf sein eigenes Accessoire", "#/begleiter"],
-    ["Kopfhörer und Ohrenschützer sitzen jetzt an den Ohren statt im Gesicht, neue Wichtelmütze", "#/begleiter"],
-    ["Hüte und Schmuck bei allen 20 Begleitern auf allen Stufen einzeln eingestellt", "#/begleiter"],
-    ["Alle Hüte, Haarreifen, Brillen und Halsschmuck neu gezeichnet – sitzen jetzt richtig herum und in passender Größe", "#/begleiter"],
-    ["Koppla: der linke Kopf trägt sein Accessoire jetzt gespiegelt, passend zur Blickrichtung", "#/begleiter"],
-    ["Große Begleiter am PC werden oben nicht mehr abgeschnitten", "#/begleiter"],
-    ["Autumo, Frostius, Blossom, Solero, Vexa und Aeru neu gezeichnet – endlich gestochen scharf", "#/begleiter"]], groups:[]},
+    ["Neu in den Einstellungen: Du kannst prüfen, ob deine Online-Sicherung in Ordnung ist", "set:sys"]],
+  groups:[
+    ["Begleiter", [["Koppla hat zwei Köpfe – jetzt trägt jeder Kopf sein eigenes Accessoire, passend zur Blickrichtung", "#/begleiter"],
+      ["Kopfhörer und Ohrenschützer sitzen jetzt an den Ohren statt im Gesicht, dazu eine neue Wichtelmütze", "#/begleiter"],
+      ["Hüte und Schmuck bei allen 20 Begleitern auf allen Stufen einzeln eingestellt", "#/begleiter"],
+      ["Das Sammelalbum zeigt die Begleiter jetzt ohne Accessoires und Fest-Kleidung", "#/begleiter"],
+      ["Nichts wird mehr abgeschnitten: große Begleiter am PC, in der Sammlung und auf der großen Bühne am Handy", "#/begleiter"],
+      ["Kleine Bildfehler bei 14 Begleitern entfernt, zum Beispiel die halbe Sonne bei Neruma", "#/begleiter"],
+      ["Neue Bilder erscheinen sofort – kein altes Bild bleibt mehr hängen", "#/begleiter"]]],
+    ["Advent", [["Im Januar könnt ihr alle Kapitel und Antworten im Advent-Reiter noch in Ruhe nachlesen", "adv"],
+      ["Beim gemeinsamen Türchen steht jetzt, wie aktuell der Stand des anderen ist", "adv"],
+      ["Silvester: Das Feuerwerk kommt auch, wenn du die App erst kurz nach Mitternacht öffnest", "#/uebersicht"],
+      ["Silvester-Geschenke kommen am Handy auch an, wenn der PC aus ist", "adv"],
+      ["Eine kleine Überraschung für später ist vorbereitet 🤫", "adv"]]],
+    ["Handy", [["„Änderungen unterwegs“ verschwindet jetzt, sobald der PC alles übernommen hat", "#/uebersicht"],
+      ["Das Handy teilt seinen Stand jetzt auch beim Öffnen der App mit dem anderen", "#/freunde"]]],
+    ["Einstellungen", [["Zurücksetzen löscht nichts mehr: Der aktuelle Stand wird vorher beiseitegelegt und lässt sich zurückholen", "set:sys"],
+      ["Bevor die App selbst etwas an deinen Daten repariert, legt sie immer eine Sicherung an", "set:sys"],
+      ["Der Systemcheck sagt Bescheid, wenn die Online-Sicherung älter als 2 Tage ist", "set:sys"],
+      ["Heller Modus: viele Texte sind jetzt deutlich besser lesbar", "set:allg"],
+      ["Wenn ein Teil der App mal einen Fehler hat, bleibt der Rest trotzdem sichtbar", "set:sys"]]]]},
   {v:"2026-12-05", top:[
     ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
     ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
