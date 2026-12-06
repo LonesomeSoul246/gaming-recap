@@ -2029,6 +2029,7 @@ function quietRoute(){
 function afterRender(){
   try { applySeason(); } catch(e){}
   try { applyFx(); } catch(e){}
+  try { newYearFw(); } catch(e){}
   try { iconizeHeads(); } catch(e){}
   try { autoSaves(); } catch(e){}
   document.querySelectorAll("#view .seg").forEach(sg=>{ const b = sg.querySelector("button.on"); if (b && sg.scrollWidth > sg.clientWidth) sg.scrollLeft = b.offsetLeft - (sg.clientWidth - b.offsetWidth) / 2; });
@@ -2279,7 +2280,11 @@ async function ntfyPartner(title, message, tags=["video_game"]){
 /* ---------- Was ist neu ---------- */
 // „Was ist neu“: alles vom 22.11.2026 (Update am Morgen + großer Umbau). Antippen springt an die Stelle.
 // „Was ist neu“: alles vom 22.11.2026. Antippen springt an die Stelle.
-const CHANGELOG = [{v:"2026-12-06", top:[
+const CHANGELOG = [{v:"2026-12-06b", top:[
+    ["Eure Antworten aus dem Adventskalender bleiben in eurer Geschichte – auch nach Weihnachten", "story"],
+    ["Im Januar könnt ihr alle Kapitel und Antworten im Advent-Reiter noch in Ruhe nachlesen", "adv"],
+    ["Silvester: Das Feuerwerk kommt auch, wenn du die App erst kurz nach Mitternacht öffnest", "#/uebersicht"]], groups:[]},
+  {v:"2026-12-06", top:[
     ["Neue Accessoires: Hüte, Haarreifen, Schal und Kette sitzen jetzt richtig auf den Begleitern – der Schal liegt sogar hinten um den Hals", "#/begleiter"],
     ["Koppla hat zwei Köpfe – jetzt trägt auch jeder Kopf sein eigenes Accessoire", "#/begleiter"],
     ["Kopfhörer und Ohrenschützer sitzen jetzt an den Ohren statt im Gesicht, neue Wichtelmütze", "#/begleiter"],
@@ -2424,7 +2429,7 @@ const STORY = {
     20:{"s": 20, "t": "Ein ungewöhnliches Angebot", "alt": ["{A} bückte sich, formte einen kleinen Schneeball und warf ihn ganz vorsichtig in Richtung des Yetis.\n\nPlopp!\n\nEr landete direkt auf dessen Bauch.\n\nDer Yeti schaute überrascht nach unten. Dann blickte er {A} an.\n\nFür einen Moment herrschte absolute Stille.\n\nUnd plötzlich begann der Yeti zu lachen.\n\nEin tiefes, rumpelndes Lachen, das durch das ganze Schloss hallte.\n\nEr formte einen riesigen Schneeball und warf ihn zurück. Natürlich viel zu groß für {A}!\n\nSchon nach wenigen Sekunden tobte eine wilde Schneeballschlacht durch die Halle.\n\nAm Ende lagen alle drei lachend im Schnee. Der Yeti hatte zum ersten Mal seit langer Zeit wieder richtig Spaß gehabt.", "{B} kramte vorsichtig in seiner Tasche und fand einen der letzten Lebkuchen aus dem Dorf.\n\nEr war ein bisschen zerbröselt, aber in seiner Mitte war noch immer das kleine Herz zu erkennen.\n\n„Hier. Der ist für dich.“\n\nDer Yeti starrte den Lebkuchen an.\n\n„Für … mich?“\n\n{B} nickte.\n\nGanz vorsichtig nahm der Yeti das kleine Geschenk zwischen zwei seiner riesigen Finger.\n\n„Das hat mir noch nie jemand geschenkt“, flüsterte er.\n\nDann lächelte er. Zum ersten Mal sah er gar nicht mehr grimmig aus."]},
     21:{"s": 21, "t": "Warum der Stern verschwunden ist", "x": "Nachdem sie ein wenig miteinander gesprochen hatten, fasste der Yeti schließlich Mut.\n\nEr erzählte ihnen, warum er den Weihnachtsstern mitgenommen hatte.\n\nJedes Jahr beobachtete er von seinem Schloss aus die vielen kleinen Lichter im Tal. In den Häusern saßen Familien zusammen, überall duftete es nach Plätzchen und aus den Fenstern drang fröhliches Lachen.\n\nNur bei ihm war es immer still.\n\n„Ich wollte auch einmal etwas haben, das mein Zuhause hell macht“, sagte der Yeti leise.\n\nEr senkte den Kopf.\n\n„Ich dachte, wenn ich den Stern habe, fühle ich mich vielleicht nicht mehr so allein.“\n\n{A} schaute zu {B}.\n\nJetzt verstanden sie alles.\n\nDer Yeti hatte den Stern nicht gestohlen, weil er böse war. Er hatte ihn mitgenommen, weil er sich nach ein bisschen Weihnachtszauber und Gesellschaft sehnte.\n\nUnd das konnten die beiden nur zu gut verstehen."},
     22:{"s": 22, "t": "Ein viel besserer Plan", "x": "{B} trat einen Schritt näher an den Yeti heran.\n\n„Weißt du, der Stern gehört eigentlich an den Himmel. Dort kann er für alle leuchten. Auch für dich.“\n\nDer Yeti schaute traurig zum Stern.\n\n„Aber dann bin ich wieder allein.“\n\n{A} dachte kurz nach. Dann bekam er plötzlich einen Einfall.\n\n„Warum kommst du nicht einfach mit zu uns?“\n\nDer Yeti hob überrascht den Kopf.\n\n„Zu euch?“\n\n„Na klar!“, rief {A} begeistert. „Wir haben Kakao, eine warme Decke und ein richtig gemütliches Sofa!“\n\n{B} nickte lächelnd.\n\n„Und Platz für einen weiteren Freund haben wir ganz bestimmt.“\n\nDer Yeti konnte es kaum glauben.\n\nNoch nie hatte ihn jemand eingeladen, einfach dazuzugehören.\n\nSeine Augen wurden ein bisschen feucht.\n\n„Das wäre … das schönste Weihnachtsgeschenk überhaupt.“"},
-    23:{"s": 23, "t": "Zurück an den Himmel", "x": "Am nächsten Morgen machten sich die drei gemeinsam auf den Weg zum höchsten Hügel.\n\nDer Yeti trug den Weihnachtsstern ganz vorsichtig in seinen großen Pfoten. {A} und {B} liefen neben ihm her.\n\nOben angekommen, blickten sie ein letztes Mal auf das Tal hinunter.\n\n„Bist du bereit?“, fragte {B}.\n\nDer Yeti nickte.\n\nMit all seiner Kraft hob er den Stern hoch über seinen Kopf.\n\nLangsam begann er zu schweben. Erst ein kleines Stück, dann immer höher, bis er schließlich seinen alten Platz am Himmel wiederfand.\n\nPlötzlich erstrahlte das ganze Tal in goldenem Licht.\n\nDie Fenster leuchteten, die Schneeflocken glitzerten und selbst die dunkelsten Ecken des Winterwaldes wurden hell.\n\n{A} jubelte so laut, dass ein ganzer Haufen Schnee von einem nahegelegenen Baum fiel.\n\nDirekt auf {B}.\n\nDer Yeti lachte. Und diesmal lachte er nicht allein."},
+    23:{"s": 24, "t": "Zurück an den Himmel", "x": "Am nächsten Morgen machten sich die drei gemeinsam auf den Weg zum höchsten Hügel.\n\nDer Yeti trug den Weihnachtsstern ganz vorsichtig in seinen großen Pfoten. {A} und {B} liefen neben ihm her.\n\nOben angekommen, blickten sie ein letztes Mal auf das Tal hinunter.\n\n„Bist du bereit?“, fragte {B}.\n\nDer Yeti nickte.\n\nMit all seiner Kraft hob er den Stern hoch über seinen Kopf.\n\nLangsam begann er zu schweben. Erst ein kleines Stück, dann immer höher, bis er schließlich seinen alten Platz am Himmel wiederfand.\n\nPlötzlich erstrahlte das ganze Tal in goldenem Licht.\n\nDie Fenster leuchteten, die Schneeflocken glitzerten und selbst die dunkelsten Ecken des Winterwaldes wurden hell.\n\n{A} jubelte so laut, dass ein ganzer Haufen Schnee von einem nahegelegenen Baum fiel.\n\nDirekt auf {B}.\n\nDer Yeti lachte. Und diesmal lachte er nicht allein."},
     24:{"s": "hab_weihnachtsstube", "t": "Ein Weihnachten für alle", "x": "Endlich war Heiligabend.\n\nIn der kleinen Weihnachtsstube brannte ein gemütliches Feuer, auf dem Tisch standen dampfende Tassen Kakao und überall duftete es nach frisch gebackenen Plätzchen.\n\n{A} und {B} saßen gemütlich auf dem Sofa.\n\nUnd neben ihnen saß der Yeti.\n\nEr trug einen roten Schal, hatte eine kleine Lichterkette um seinen Arm gewickelt und hielt einen riesigen Teller voller Kekse auf dem Schoß.\n\nDurch das Fenster leuchtete der Weihnachtsstern hell in die Nacht.\n\n„Weißt du was?“, sagte der Yeti leise. „Ich glaube, das ist das schönste Weihnachten, das ich je hatte.“\n\n{A} kuschelte sich an ihn.\n\n„Dann musst du nächstes Jahr unbedingt wiederkommen!“\n\nDer Yeti lächelte und nickte.\n\n„Versprochen.“\n\nUnd so wurde aus einem verschwundenen Weihnachtsstern eine ganz besondere Freundschaft.\n\nDenn manchmal ist das größte Weihnachtswunder gar kein leuchtender Stern am Himmel.\n\nSondern ein Platz neben jemandem, der einen lieb hat.\n\nFrohe Weihnachten, ihr zwei. ❤️🎄"}
   }
 };
@@ -2453,10 +2458,11 @@ const ADVENT = {1:["r","acc","schal"],2:["m"],3:["q"],4:["r","acc","geweih"],5:[
   19:["m"],20:["j"],21:["r","acc","sternkrone"],22:["m"],23:["q"],24:["r","hab","weihnachtsstube"]};
 const YETI = {hp: 200, door: 3, joint: 4, evening: 6, vote: 2, answer: 2};   // Schaden pro Aktion (gemeinsam)
 
+let ADV_Y = null;   // nur beim Vorlesen eines älteren Advents (Chronik) gesetzt
 function adventState(){
-  const d = nowD(), y = d.getFullYear(), A0 = S.data.advent || {}, pa = S.data.partner || {};
+  const d = nowD(), y = ADV_Y || (d.getMonth() >= 10 ? d.getFullYear() : d.getFullYear() - 1), A0 = S.data.advent || {}, pa = S.data.partner || {};
   return {d, y, opened: A0.o || {}, ans: A0.a || {}, votes: A0.v || {}, theirs: new Set(pa.advent || []), theirAns: new Set(pa.advent_ad || []), theirAnsTxt: pa.advent_a || {}, theirVotes: pa.advent_v || {},
-    day: d.getMonth() === 11 ? Math.min(d.getDate(), 31) : 0, key: n => `${y}-12-${String(n).padStart(2,"0")}`};
+    day: d.getMonth() === 11 && d.getFullYear() === y ? Math.min(d.getDate(), 31) : 0, key: n => `${y}-12-${String(n).padStart(2,"0")}`};
 }
 const adventSeason = () => { const d = nowD(), m = d.getMonth(), dd = d.getDate(); return (m === 10 && dd >= 23) || m === 11 || (m === 0 && dd <= 6); };
 // Namen und Charakter in die Geschichte einsetzen
@@ -2578,7 +2584,8 @@ function advSyncHint(pa){
   return `<p class="help">Letzter Stand von ${esc(pa.name)}: ${when}.${today ? "" : ` Hat ${esc(pa.name)} schon geöffnet, kommt es an, sobald ihre App den Stand teilt.`}${mine}</p>`;
 }
 window.openAdvent = async (n, again) => {
-  const A = adventState(), k = A.key(n), t = ADVENT[n], pa = S.data.partner, first = !A.opened[k], c = STORY.ch[n];
+  const A = adventState(), k = A.key(n), t = ADVENT[n], pa = S.data.partner, c = STORY.ch[n];
+  const can = (A.d.getMonth() === 11 && n <= A.day) || (A.d.getMonth() === 0 && A.d.getFullYear() === A.y + 1), first = !A.opened[k] && can;
   if (first){ await saveKv("advent", {...(S.data.advent||{}), o:{...A.opened, [k]: Math.floor(Date.now()/1000)}}); sfx("door");
     if (localRewards().length) S.pcache = {};
     if (t[0] === "j" && pa) ntfyPartner("🎄 Gemeinsames Türchen", `${S.data.me_name || "Dein Player 2"} hat das ${n}. Türchen geöffnet – jetzt du!`); }
@@ -2589,9 +2596,21 @@ window.openAdvent = async (n, again) => {
     ${n === 24 || (n >= 19 && yetiState().friend) ? `<div class="advx yeti"><img src="pets/yeti_freund.webp${pv()}" alt=""><p class="advtxt">Der Frost-Yeti ist jetzt euer Freund – er wohnt ab sofort bei euch im Zuhause.</p></div>` : ""}
     ${adventExtra(n)}
     <div class="inl" style="justify-content:space-between;margin-top:14px">${n > 1 ? `<button class="btn ghost small" onclick="openAdvent(${n-1})">‹ Kapitel ${n-1}</button>` : "<span></span>"}
-      ${n < Math.min(24, A.day) || (A.d.getMonth() === 0 && n < 24) ? `<button class="btn ghost small" onclick="openAdvent(${n+1})">Kapitel ${n+1} ›</button>` : ""}</div>`;
+      ${n < Math.min(24, A.day) || (A.d.getMonth() === 0 && n < 24) || (n < 24 && A.opened[A.key(n+1)]) ? `<button class="btn ghost small" onclick="openAdvent(${n+1})">Kapitel ${n+1} ›</button>` : ""}</div>`;
   if (!$("#info").open) $("#info").showModal();
   if (first && !again) quietRoute();
+};
+// Ganze Geschichte eines Advents zum Nachlesen (aus der Chronik, auch nach dem 6.1.)
+window.openAdventStory = async Y => {
+  ADV_Y = Y;
+  try {
+    const A = adventState(), list = Array.from({length:24}, (_, i) => i + 1).filter(n => A.opened[A.key(n)]);
+    $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button><div class="eyebrow">Weihnachtsgeschichte ${Y}</div>
+      <div class="h1" style="font-size:clamp(24px,5.5vw,32px);margin:4px 0 10px">${esc(storyTitle())}</div>
+      ${list.map(n => `<section style="margin-top:18px">${storyScene(STORY.ch[n].s, "", n)}<div class="eyebrow" style="margin-top:10px">Kapitel ${n}</div><h3 style="margin:4px 0 8px">${esc(STORY.ch[n].t)}</h3><p class="story">${storyText(n)}</p></section>`).join("")
+        || `<p class="help">Kein Kapitel geöffnet.</p>`}`;
+  } finally { ADV_Y = null; }
+  if (!$("#info").open) $("#info").showModal();
 };
 // Advent-Reiter unter „Wir zwei“
 function renderAdventTab(head){
@@ -2674,6 +2693,13 @@ function chronicle(){
     (S.data.wishes||[]).concat(pa.wishes||[]).filter(w=>w.done || (S.data.wish_done||{})[w.id] || (pa.wish_done||{})[w.id]).forEach(w=>{ const t = w.done || (S.data.wish_done||{})[w.id] || (pa.wish_done||{})[w.id];
       L.push({id:"wi:"+w.id, d:isoDay(new Date(t*1000)), icon:"🌳", title:`Wunsch erfüllt: ${w.t}`, kind:"duo"}); });
   }
+  // Advent: die Geschichte (nach der Advents-Zeit) und eure Antworten bleiben in der Chronik
+  { const AD = S.data.advent || {}, ans = AD.a || {}, their = (pa && pa.advent_a) || {}, years = {}, cur = adventState().y;
+    Object.keys(AD.o || {}).forEach(k => { const y = +k.slice(0, 4); years[y] = (years[y] || 0) + 1; });
+    Object.entries(years).forEach(([y, n]) => { if (+y < cur || !adventSeason())
+      L.push({id:"adv:" + y, d:`${y}-12-24`, icon:"📖", title:pa ? "Eure Weihnachtsgeschichte" : "Deine Weihnachtsgeschichte", sub:`${n} von 24 Kapiteln`, kind:pa ? "duo" : "auto", open:`openAdventStory(${+y})`}); });
+    Object.entries(ans).forEach(([k, t]) => { const q = ADVENT_Q[+k.slice(8, 10)]; if (!q || !t) return;
+      L.push({id:"aq:" + k, d:k, icon:"💬", title:t, sub:q, kind:"moment", me:[0, t], them:their[k] ? [0, their[k]] : null}); }); }
   // eure Momente (Notizen) – gemeinsame Abende als Doppelseite
   const theirs = (pa && pa.notes) || {};
   for (const [id, [m, t]] of Object.entries(S.data.snotes||{})){
@@ -2689,9 +2715,9 @@ function chronicle(){
 function renderStory(head){
   const L = chronicle(), pins = new Set(S.data.pins||[]), pa = S.data.partner, me = S.data.me_name || "Du";
   const pinned = L.filter(e=>pins.has(e.id));
-  const row = e => `<div class="chr k-${e.kind}" ${e.trip ? `onclick="openTripPhoto('${e.trip}')" style="cursor:pointer"` : ""}><span class="chi">${e.icon}</span><div class="chm"><small>${fdate(new Date(e.d+"T12:00"))}${e.sub && e.kind!=="moment" ? " · " + esc(e.sub) : e.kind==="moment" ? " · " + esc(e.sub) : ""}</small>
+  const row = e => `<div class="chr k-${e.kind}" ${e.trip ? `onclick="openTripPhoto('${e.trip}')" style="cursor:pointer"` : e.open ? `onclick="${e.open}" style="cursor:pointer"` : ""}><span class="chi">${e.icon}</span><div class="chm"><small>${fdate(new Date(e.d+"T12:00"))}${e.sub && e.kind!=="moment" ? " · " + esc(e.sub) : e.kind==="moment" ? " · " + esc(e.sub) : ""}</small>
       ${e.kind === "moment" && e.them ? `<div class="dbl"><div><em>${esc(me)}</em><b>${e.me[0]?MOMOOD[e.me[0]]+" ":""}${esc(e.me[1]||"")}</b></div><div class="pa"><em>${esc(pa.name)}</em><b>${e.them[0]?MOMOOD[e.them[0]]+" ":""}${esc(e.them[1]||"")}</b></div></div>` : `<b>${esc(e.title)}</b>`}</div>
-      <button class="pin ${pins.has(e.id)?"on":""}" onclick="togglePin('${esc(e.id).replace(/'/g,"")}')" title="Anpinnen">📌</button></div>`;
+      <button class="pin ${pins.has(e.id)?"on":""}" onclick="event.stopPropagation();togglePin('${esc(e.id).replace(/'/g,"")}')" title="Anpinnen">📌</button></div>`;
   const byYear = {}; L.forEach(e=>(byYear[e.d.slice(0,4)] = byYear[e.d.slice(0,4)] || []).push(e));
   const cap = capsuleCard(true);
   setView(head + `<div class="khead story reveal"><div><div class="eyebrow">Unsere Geschichte</div><div class="h1">${L.length} Erinnerungen</div>
@@ -3088,11 +3114,14 @@ function applyFx(){
 document.addEventListener("visibilitychange", () => { try { applyFx(); } catch(e){} if (AC && document.hidden) AC.suspend && AC.suspend(); });
 // Silvester: Feuerwerk um Mitternacht (und beim Öffnen in der ersten Stunde)
 function fireworks(){
-  if (FXS().noeffects || reducedMotion() || !hasImg("fx_feuerwerk.webp")) return;
+  if (FXS().noeffects || reducedMotion() || !hasImg("fx_feuerwerk.webp")) return false;
   for (let i = 0; i < 9; i++) setTimeout(()=>{ const e = document.createElement("img"); e.src = "pets/fx_feuerwerk.webp" + pv(); e.className = "fwk";
     e.style.cssText = `left:${10 + Math.random()*80}%;top:${8 + Math.random()*45}%`; document.body.appendChild(e); sfx("pop"); setTimeout(()=>e.remove(), 1600); }, i * 420);
+  return true;
 }
-setInterval(() => { const d = nowD(); if (d.getMonth() === 0 && d.getDate() === 1 && d.getHours() === 0 && d.getMinutes() < 2 && !S._fw){ S._fw = 1; fireworks(); } }, 30000);
+function newYearFw(){ const d = nowD(), k = "gr_fw_" + d.getFullYear();
+  if (d.getMonth() === 0 && d.getDate() === 1 && d.getHours() === 0 && !store.get(k, 0) && fireworks()) store.set(k, 1); }
+setInterval(() => { try { newYearFw(); } catch(e){} }, 30000);
 // Ostern: drei versteckte Eier pro Tag
 function easterEgg(where){
   const f = festToday(); if (!f || !f.eggs || FXS().noeffects) return "";
@@ -4633,9 +4662,9 @@ function petOverlay(raw, switched){
 }
 /* Belohnungen nach festen Regeln sofort selbst gutschreiben (Adventskalender). Der PC rechnet dasselbe
    und bestätigt beim nächsten Abgleich. Gleiche Tabelle wie ADVENT_REWARDS im Server (Test: unit_rules). */
-function localRewards(){
+function localRewards(T = todayIso()){
   const P = S.data.pet; if (!P || !(P.pets||[]).length) return [];
-  const U = P.unlocked = P.unlocked || {acc:[], hab:["lichtung"], theme:[]}, o = (S.data.advent||{}).o || {}, T = todayIso(), out = [];
+  const U = P.unlocked = P.unlocked || {acc:[], hab:["lichtung"], theme:[]}, o = (S.data.advent||{}).o || {}, out = [];
   for (const k of Object.keys(o).sort()){
     const n = +k.slice(8, 10), t = ADVENT[n]; if (!t || t[0] !== "r" || k > T) continue;
     const list = U[t[1]] = U[t[1]] || [];
@@ -4647,7 +4676,7 @@ function localRewards(){
   const st0 = (P.pets||[]).map(p=>p.start).filter(Boolean).sort()[0] || T;   // wie im Server: ab dem ersten Begleiter
   const y = T.slice(0, 4), give = (kind, val, why, d) => { const list = U[kind] = U[kind] || [];
     if (!list.includes(val) && d <= T && d >= st0){ list.push(val); out.push(val); (P.loot = P.loot || []).push({kind, val, why, d, pending:1}); } };
-  give("acc", "silvester", `Silvester ${y}`, `${y}-12-31`); give("hab", "silvester", `Silvester ${y}`, `${y}-12-31`);
+  for (const sy of [+y - 1, +y]){ give("acc", "silvester", `Silvester ${sy}`, `${sy}-12-31`); give("hab", "silvester", `Silvester ${sy}`, `${sy}-12-31`); }
   const bd = String(((S.data.dates||{}).me) || ""); if (/^\d\d-\d\d$/.test(bd)) give("acc", "party", `Geburtstag ${y}`, `${y}-${bd}`);
   P.pending = [...new Set([...(P.pending||[]), ...out])];
   return out;
