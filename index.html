@@ -6819,6 +6819,12 @@ async function updateSmoke(){
     return bad;
   } catch(e){}
 }
+// Einmalig nach einem Update: alle Begleiter-Bilder im Browser-Speicher erneuern (alte hingen bis zu einen Tag fest, 6.12.)
+setTimeout(async () => { try {
+  const v = "img-20261206"; if (store.get("gr_imgreload", "") === v || !S.data || !LOCAL) return;
+  for (const n of (S.data.pet_imgs || [])) await fetch(`pets/${n}`, {cache:"reload"}).catch(()=>{});
+  store.set("gr_imgreload", v); quietRoute();
+} catch(e){} }, 4000);
 if (!/[?&]selbsttest=/.test(location.search)) setTimeout(() => updateSmoke().then(bad => { if (bad) try { quietRoute(); } catch(e){} }), 6000);
 window.rundgangJetzt = async () => { toast("Rundgang läuft – dauert etwa eine Minute"); await rundgangPc(true); toast("Rundgang fertig"); if ($("#wBox")) loadWBox(); };
 // PC: einmal am Tag, wenn 5 Min. nichts angeklickt wurde und kein Spiel läuft
