@@ -1,7 +1,7 @@
 {
  "version": "1.0",
- "release": "dbf4f010cd",
- "at": 1796566675,
+ "release": "3858a75819",
+ "at": 1796566772,
  "files": {
   "server.py": "dd08d20924167f9b497ca23179f8e3f79f93dc6f06e9c732b972018950aebd22",
   "cloud.py": "4c2aa8e65f6e680134f6582d1cccebd3aedaac7433ea4c5defee792b36ff80f1",
@@ -284,7 +284,7 @@
   "web/pets/yeti_7.webp": "2fb6aabc68fcce00a5518c2f46239f458c4a96d4032262250d8bf3d414ed8dc5",
   "web/pets/yeti_8.webp": "b75b2b9404ec3f69ff42fb34ead7354bb94a6f30c4ac2099f4d1c14dd76ff38e",
   "web/pets/yeti_freund.webp": "9808db0a134a4c57cfea3875abf69a143a435c06bcc9e3eec6a48be5c2e1cb4e",
-  "web/acc_sitz.json": "980454694a464676f6c358c2b68ae8020c9418289d3d0a78a42343380b06f97e"
+  "web/acc_sitz.json": "a0279064a7d99e91d96082ecaf6f4bd99856cb6e926da78bbbf725fcab9a8f29"
  },
  "extra": {
   "Zuruecksetzen.bat": "a68a764ecfba7a6d092f9d8cf435853464be28359e7e4455ec80db776f9dbe7e",
