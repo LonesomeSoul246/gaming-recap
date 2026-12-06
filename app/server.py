@@ -3404,6 +3404,7 @@ def pet_public(cfg):
         out = {k: p.get(k) for k in ("sp", "stage", "stage_name", "lvl", "nick", "shiny", "acc", "acc2", "species", "aura", "stars")} if p else {}
         out["gifts"] = [g for g in raw.get("gifts") or [] if isinstance(g, dict)][-20:]
         out["acc_have"] = sorted((st.get("unlocked") or {}).get("acc") or [])   # damit der Partner nichts Doppeltes verschenkt
+        out["raid_wins"] = int(st.get("raid_wins") or 0)   # Band-Punkte: beide Seiten zählen die Raid-Siege beider
         return out if (p or out["gifts"]) else None
     except Exception:
         return None
@@ -3517,7 +3518,8 @@ def duo_extras(cfg, games, keys):
     return {"avatar": (sx.get("me") or {}).get("avatar"), "weeks": weekly_minutes(), "months": monthly_minutes(),
             "genres": dict(sorted(gen.items(), key=lambda x: -x[1])[:16]), "tiers": tiers, "playing": playing,
             "sess": sess[-1500:], "news": duo_news(games, meta), "topic": (cfg.get("push_topic") or "").strip() or None,
-            "pet": pet_public(cfg), "plans": kv_get("plans", []) or [], "plan_resp": kv_get("plan_resp", {}) or {},
+            "pet": pet_public(cfg), "greets_n": len(kv_get("greets", []) or []),   # Band-Punkte: empfangene Grüße beider zählen
+            "plans": kv_get("plans", []) or [], "plan_resp": kv_get("plan_resp", {}) or {},
             "plan_pushed": list((kv_get("plan_pushed", {}) or {}))[-120:],
             **duo_world(),
             "wake": pcutil.mac_address() if cfg.get("allow_wake") else None}

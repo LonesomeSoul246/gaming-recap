@@ -2847,10 +2847,12 @@ function bandPoints(){
   const pa = S.data.partner; if (!pa) return null;
   if (S._band && S._band[0] === S.data) return S._band[1];
   const ev = duoEvenings(pa), A = S.data.advent || {}, my = new Set(Object.keys(A.o||{})), th = new Set(pa.advent||[]);
-  const greets = (S.data.greets||[]).length + ((pa.greets_sent||0));
+  const greets = (S.data.greets||[]).length + (pa.greets_n||0);   // empfangene Grüße beider Seiten (gleich bei beiden)
   const daysMe = new Set((S.data.sessions||[]).map(x=>isoDay(new Date((x[1]-5*3600)*1000)))), daysPa = new Set((pa.sess||[]).map(x=>isoDay(new Date((x[1]-5*3600)*1000))));
   const sameDays = [...daysMe].filter(d=>daysPa.has(d)).length;
   const P = S.data.pet || {}, ch = chronicle();
+  // Band-Punkte sind bei beiden gleich: Raid-Siege und Grüße zählen von beiden Seiten, Überraschungen nach demselben Termin
+  const nowS = new Date().toISOString().slice(0,16), myRaids = P.raid_wins != null ? +P.raid_wins || 0 : (P.history||[]).filter(h=>h.won && h.kind==="raid").length;
   const parts = {
     "Gemeinsame Abende": ev ? ev.n : 0,
     "Grüße": Math.floor(greets / 5),
@@ -2858,8 +2860,8 @@ function bandPoints(){
     "Gemeinsame Türchen & Antworten": [...my].filter(k=>th.has(k)).length / 4 + Object.keys(pa.advent_a||{}).length,
     "Erfüllte Wünsche": ch.filter(e=>e.id.startsWith("wi:")).length * 2,
     "Doppelseiten & beide durchgespielt": ch.filter(e=>e.kind==="moment" && e.them).length + ch.filter(e=>e.id.startsWith("bd:")).length * 2,
-    "Überraschungen": ((pa.surprises||[]).filter(x=>x.open).length + (S.data.surprises||[]).filter(x=>x.reveal <= new Date().toISOString().slice(0,16)).length),
-    "Raid-Siege": (P.history||[]).filter(h=>h.won && h.kind==="raid").length * 2,
+    "Überraschungen": ((pa.surprises||[]).filter(x=>x.open || x.reveal <= nowS).length + (S.data.surprises||[]).filter(x=>x.reveal <= nowS).length),
+    "Raid-Siege": (myRaids + ((pa.pet||{}).raid_wins||0)) * 2,
     "Ausflüge & Mitbringsel": tripsDone().length + [...(S.data.visits||[]), ...((pa.visits)||[])].filter(v=>v.kind === "gift").length / 2};
   const pts = Math.floor(Object.values(parts).reduce((s,x)=>s+x,0));
   const out = {pts, parts}; S._band = [S.data, out]; return out;
