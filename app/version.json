@@ -1,7 +1,7 @@
 {
  "version": "1.0",
- "release": "ebfff9fe74",
- "at": 1796545199,
+ "release": "99353ea5a0",
+ "at": 1796545474,
  "files": {
   "server.py": "7e0f43e8010bd1b0cf9c8efaf16deab73972372cbe50e7c8bf30274ffdfc238b",
   "cloud.py": "4c2aa8e65f6e680134f6582d1cccebd3aedaac7433ea4c5defee792b36ff80f1",
@@ -17,7 +17,7 @@
   "Start.bat": "c84a577cd800126a086370d02d516343c5cc9eda2e08e67abfa736860143362b",
   "Start mit Fenster.bat": "c81fc23d9ed171f29d65af910e05abee25257b89cd76c29f14d4aaa6fb5c8e42",
   "ANLEITUNG.txt": "4b3ad30ac7360bd14472efb82149c818816f4b2000fae2a929ab1ac349b134ad",
-  "web/index.html": "1db192ecfc013c5a42d885b4a44941197f61c891834c9903aed963a84516acb7",
+  "web/index.html": "6f21596cff5e34a649af95313cba3b2a23b93d5281209cce828d2d6232cc01da",
   "web/sw.js": "bb592e5ee3839a4937e6e3ac0a589878d0e7afc1e7b302b825c946e2374415b9",
   "web/manifest.webmanifest": "93efa98539ecb97f826275d0c4dacf3a141b4d819d391845e3b594a5e40d8554",
   "web/icon-192.png": "184c59cc5b50b08f224664619358e7ca5ae9eb7ae427d300a2a6044faa28c5dd",
@@ -75,7 +75,7 @@
   "web/pets/acc_sonnenhut.webp": "f8d5e416025cd89517d8ae66b1f2a89ba85009f7af2352ba7c7df1c387c72724",
   "web/pets/acc_sternkrone.webp": "893366d06e4c4b7e92cba6d01d5b1d128282d97c152be9368b915c80b63b3f44",
   "web/pets/acc_weihnacht.webp": "4d9531471266f6a54ee8e30577beb8c7ba99fb222439a118610bc81d7d8489fd",
-  "web/pets/acc_wichtel.webp": "919e903038d6d6c74b2d1556b5dbb32ad13b87abeec83a68650e06566bf25ae3",
+  "web/pets/acc_wichtel.webp": "192f8d04e61c136652deb4bf016212258c132ec5594653303c4f9d483d093731",
   "web/pets/acc_wikinger.webp": "8750583c9774784e01fa4497e037d339148b25fc25d3a6460735199dc9169367",
   "web/pets/acc_zauberhut.webp": "526e67cc9d0c1b0cbb2a2ddbc02c87efcc8c0241061e52eaa0b22056ba1c95f7",
   "web/pets/acc_zuckerstange.webp": "4c4a329642f5b82556f13e6188e79cdb2a2cc45ad8cff1e2074cb05f6c20e78b",
