@@ -5271,7 +5271,7 @@ class Handler(BaseHTTPRequestHandler):
             return host in ("localhost", "127.0.0.1")
         return bool(load_config().get("lan")) and re.fullmatch(r"\d+\.\d+\.\d+\.\d+", host) is not None
 
-    def _send(self, code, body, ctype="application/json; charset=utf-8", cache=False):
+    def _send(self, code, body, ctype="application/json; charset=utf-8", cache=False, etag=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False).encode("utf-8")
         elif isinstance(body, str):
@@ -5285,7 +5285,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "max-age=86400" if cache else "no-store")
+        self.send_header("Cache-Control", "no-cache" if cache == "revalidate" else "max-age=86400" if cache else "no-store")
+        if etag:
+            self.send_header("ETag", etag)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")   # Rundgang läuft in einem eigenen Fenster derselben App; fremde Seiten bleiben gesperrt
         self.end_headers()
@@ -5302,8 +5304,14 @@ class Handler(BaseHTTPRequestHandler):
         if re.fullmatch(r"/pets/[a-z][a-z0-9_]{1,40}\.webp", path):
             fp = os.path.join(WEB_DIR, "pets", path.rsplit("/", 1)[1])
             if os.path.exists(fp):
+                # Bilder immer frisch prüfen (6.12.: alter Schal blieb einen Tag im Browser-Speicher hängen).
+                # Unverändert → 304 ohne Inhalt, also trotzdem schnell.
+                st = os.stat(fp); etag = f'"{int(st.st_mtime)}-{st.st_size}"'
+                if self.headers.get("If-None-Match") == etag:
+                    self.send_response(304); self.send_header("ETag", etag); self.send_header("Cache-Control", "no-cache"); self.end_headers()
+                    return
                 with open(fp, "rb") as f:
-                    return self._send(200, f.read(), "image/webp", cache=True)
+                    return self._send(200, f.read(), "image/webp", cache="revalidate", etag=etag)
         if path in STATIC:
             fp = os.path.join(WEB_DIR, STATIC[path])
             if os.path.exists(fp):
