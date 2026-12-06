@@ -4439,6 +4439,34 @@ def waechter_run(cfg, force=False):
     return rep
 
 
+def data_profile():
+    """Bereinigtes Datenprofil zum Nachspielen in Claudes Testumgebung (Smart-Repair-Idee „Beweisprofil“).
+    Enthält Spiele, Verlauf (180 Tage), Sitzungen, Begleiter-Rohdaten, Advent-Stand, Paare und den Partner-Stand –
+    aber keine Texte (Zettel, Wünsche, Antworten, Grüße, Notizen), keine Keys und keine Konfiguration."""
+    cache = load_cache()
+    games = [{k: g.get(k) for k in ("id", "title", "device", "minutes", "last_played", "first_played", "genres", "cats", "steam_appid", "kept_minutes")}
+             for g in cache.get("games") or []]
+    con = history_con()
+    since = (dt.date.today() - dt.timedelta(days=180)).isoformat()
+    snaps = con.execute("SELECT day, id, platform, minutes FROM snapshots WHERE day >= ? ORDER BY day", (since,)).fetchall()
+    con.close()
+    adv = dict(kv_get("advent", {}) or {})
+    adv["a"] = {k: "…" for k in (adv.get("a") or {})}   # nur ob beantwortet, nicht was
+    pa = dict(kv_get("partner", None) or {})
+    for k in ("notes", "wishes", "surprises", "capsule", "advent_a", "news", "topic", "plans", "plan_resp", "w"):
+        pa.pop(k, None)
+    pa["visits"] = [{k: v for k, v in x.items() if k != "note"} for x in pa.get("visits") or [] if isinstance(x, dict)]
+    prof = {"erstellt": now_iso(), "version": VERSION, "release": updater.local_release(BASE, VERSION),
+            "games": games, "snapshots": snaps, "pet": kv_get("pet", {}), "advent": adv, "pairs": kv_get("pairs", {}),
+            "mirrors": kv_get("mirrors", {}), "cats_own": kv_get("cats", {}), "partner": pa,
+            "visits": [{k: v for k, v in x.items() if k != "note"} for x in kv_get("visits", []) or [] if isinstance(x, dict)]}
+    os.makedirs(REPORT_DIR, exist_ok=True)
+    path = os.path.join(REPORT_DIR, "datenprofil.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(prof, f, ensure_ascii=False)
+    return {"datei": "berichte/datenprofil.json", "spiele": len(games), "verlauf": len(snaps)}
+
+
 def rundgang_save(runs):
     """Rundgang-Ergebnis merken: Funde in den Wächter (gleiche Funde zusammengefasst), behobene als behoben,
     Textdatei berichte/rundgang.txt mit Schlusszeile ERGEBNIS RUNDGANG: OK / PRÜFEN."""
@@ -5506,6 +5534,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._local():
                 return self._send(403, {"error": "Nur am PC"})
             return self._send(200, rundgang_save(body.get("runs") or []))
+        if path == "/api/datenprofil":   # nur am PC: bereinigtes Profil für Claudes Testumgebung
+            if not self._local():
+                return self._send(403, {"error": "Nur am PC"})
+            return self._send(200, data_profile())
         if path == "/api/waechter/run":
             if not self._local():
                 return self._send(403, {"error": "Nur am PC"})
