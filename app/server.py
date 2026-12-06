@@ -4458,7 +4458,7 @@ def data_profile():
     pa["visits"] = [{k: v for k, v in x.items() if k != "note"} for x in pa.get("visits") or [] if isinstance(x, dict)]
     prof = {"erstellt": now_iso(), "version": VERSION, "release": updater.local_release(BASE, VERSION),
             "games": games, "snapshots": snaps, "pet": kv_get("pet", {}), "advent": adv, "pairs": kv_get("pairs", {}),
-            "mirrors": kv_get("mirrors", {}), "cats_own": kv_get("cats", {}), "partner": pa,
+            "mirrors": kv_get("mirrors", {}), "cats_own": kv_get("cats", {}), "igdb_cat": kv_get("igdb_cat", {}), "partner": pa,
             "visits": [{k: v for k, v in x.items() if k != "note"} for x in kv_get("visits", []) or [] if isinstance(x, dict)]}
     os.makedirs(REPORT_DIR, exist_ok=True)
     path = os.path.join(REPORT_DIR, "datenprofil.json")
