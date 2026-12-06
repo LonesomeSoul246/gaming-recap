@@ -1481,6 +1481,9 @@ const ICONS = {
 const ROUTES = [["uebersicht","Übersicht","home"],["spiele","Spiele","lib"],["backlog","Backlog","back"],["statistik","Statistik","act"],["freunde","Freunde","friends"],["begleiter","Begleiter","pet"],["wrapped","Wrapped","wrap"]];
 
 /* ================= Helfer ================= */
+// Bilder-Version (6.12.): Jede Bild-Adresse bekommt den Fingerabdruck aller Begleiter-Bilder angehängt. Ändert sich ein Bild,
+// ändert sich die Adresse – kein Browser-Speicher kann dann noch das alte Bild zeigen (der Schal hing am PC mehrfach fest).
+function pv(){ try { const v = S.data && S.data.pets_v; return v ? "?pv=" + v : ""; } catch(e){ return ""; } }
 const S = {data:null, snap:null, period:"all", groups:[], gmap:new Map(),
   lib:{q:"",dev:"",sort:"min",limit:60,played:false}, bl:{f:"open",sort:"added",limit:80}};
 const $ = s => document.querySelector(s);
@@ -2264,7 +2267,7 @@ const nowD = () => window.__now ? new Date(window.__now) : new Date();
 const isoDay = d => d.toLocaleDateString("sv-SE");
 const hashN = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const rid = () => Math.random().toString(36).slice(2,10);
-const fxImg = (n, cls="") => hasImg(`${n}.webp`) ? `<img class="fx ${cls}" src="pets/${n}.webp" alt="">` : "";
+const fxImg = (n, cls="") => hasImg(`${n}.webp`) ? `<img class="fx ${cls}" src="pets/${n}.webp${pv()}" alt="">` : "";
 const MONTHS = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
 const titleK = k => titleOf(k) || (S.gmap.get(k)||{}).title || k;
 async function ntfyPartner(title, message, tags=["video_game"]){
@@ -2495,7 +2498,7 @@ function yetiState(){
 }
 function adventIcon(n){
   const t = ADVENT[n];
-  if (t[0] === "r") return t[1] === "acc" && hasImg(`acc_${t[2]}.webp`) ? `<img src="pets/acc_${t[2]}.webp" alt="">` : t[1] === "hab" ? "🏡" : "🎁";
+  if (t[0] === "r") return t[1] === "acc" && hasImg(`acc_${t[2]}.webp`) ? `<img src="pets/acc_${t[2]}.webp${pv()}" alt="">` : t[1] === "hab" ? "🏡" : "🎁";
   return {q:"💬", m:"🕰️", j:"💞"}[t[0]];
 }
 function adventDoors(A, small){
@@ -2507,16 +2510,16 @@ function adventDoors(A, small){
 function adventCard(){
   if (!feat("advent")) return "";
   const A = adventState(), m = A.d.getMonth(), dd = A.d.getDate();
-  if (m === 10 && dd >= 23) return `<section class="card reveal advt" onclick="openAdventTab()"><div class="advhead" ${hasImg("adv_kopf.webp")?`style="background-image:url('pets/adv_kopf.webp')"`:""}>
+  if (m === 10 && dd >= 23) return `<section class="card reveal advt" onclick="openAdventTab()"><div class="advhead" ${hasImg("adv_kopf.webp")?`style="background-image:url('pets/adv_kopf.webp${pv()}')"`:""}>
       <div><small>Adventskalender</small><b>Noch ${31 - dd} ${31 - dd === 1 ? "Tag" : "Tage"}</b><span>Am 1. Dezember geht das erste Türchen auf – für euch beide. Was dahinter steckt? Abwarten 🤫</span></div></div></section>`;
   if (m !== 11 || dd > 26) return "";
   const missed = Array.from({length:Math.min(24, A.day)}, (_, i) => i + 1).filter(n => !A.opened[A.key(n)]).length, Y = yetiState();
   const last = Math.min(24, A.day), ch = STORY.ch[last];
-  return `<section class="card reveal advent"><div class="advhead" ${hasImg("adv_kopf.webp")?`style="background-image:url('pets/adv_kopf.webp')"`:""}>
+  return `<section class="card reveal advent"><div class="advhead" ${hasImg("adv_kopf.webp")?`style="background-image:url('pets/adv_kopf.webp${pv()}')"`:""}>
       <div><small>Adventskalender ${A.y}</small><b>${A.day <= 24 ? `${A.day}. Dezember` : "Frohe Weihnachten"}</b><span>${missed ? `${missed} ${missed === 1 ? "Türchen wartet" : "Türchen warten"} auf dich` : "Alle Türchen geöffnet – bis morgen!"}</span></div></div>
     <div class="adoors mini">${adventDoors(A, true)}</div>
-    <div class="advrow"><button class="advmini" onclick="openAdventTab('story')">${(i => hasImg(`${i}.webp`) ? `<img class="sc" src="pets/${i}.webp" alt="">` : "")(typeof ch.s === "string" ? ch.s : `story_${ch.s}`)}<div><b>Kapitel ${last}</b><span>${esc(ch.t)}</span></div></button>
-      <button class="advmini" onclick="openAdventTab('yeti')">${Y.secret ? `<img class="ysil" src="pets/boss_yeti.webp" alt="">` : fxImg(Y.friend ? "yeti_freund" : "boss_yeti")}<div><b>${Y.name}</b>${Y.friend ? `<span>ist jetzt euer Freund</span>` : `<i class="ybar"><i style="width:${Y.pct}%"></i></i>`}</div></button></div></section>`;
+    <div class="advrow"><button class="advmini" onclick="openAdventTab('story')">${(i => hasImg(`${i}.webp`) ? `<img class="sc" src="pets/${i}.webp${pv()}" alt="">` : "")(typeof ch.s === "string" ? ch.s : `story_${ch.s}`)}<div><b>Kapitel ${last}</b><span>${esc(ch.t)}</span></div></button>
+      <button class="advmini" onclick="openAdventTab('yeti')">${Y.secret ? `<img class="ysil" src="pets/boss_yeti.webp${pv()}" alt="">` : fxImg(Y.friend ? "yeti_freund" : "boss_yeti")}<div><b>${Y.name}</b>${Y.friend ? `<span>ist jetzt euer Freund</span>` : `<i class="ybar"><i style="width:${Y.pct}%"></i></i>`}</div></button></div></section>`;
 }
 window.openAdventTab = sub => { S.fr = "advent"; if (sub) S.advTab = sub; location.hash = "#/freunde"; if (curRoute() === "freunde") route(); };
 // Szene mit beiden Begleitern
@@ -2526,8 +2529,8 @@ const STORY_CAST = {8:"baeck_1", 9:"baeck_3", 10:["baeck_4","baeck_5"], 11:"baec
 function storyCast(n){ let c = STORY_CAST[n]; if (Array.isArray(c)) c = c[adventVote(n - 1) === 2 ? 1 : 0]; return c || null; }
 function storyScene(s, cls="", n=0){
   const P = storyPets(), img = typeof s === "string" ? s : `story_${s}`, c = n ? storyCast(n) : null, sil = c && c[0] === "!", ci = c && c.replace("!", "");
-  const who = ci && hasImg(`${ci}.webp`) ? `<img class="syeti ${sil ? "ysil" : ""} ${ci.startsWith("baeck") ? "sbaeck" : ""}" src="pets/${ci}.webp" alt="">` : "";
-  return `<div class="sscene ${cls}" ${hasImg(`${img}.webp`) ? `style="background-image:url('pets/${img}.webp')"` : ""}>
+  const who = ci && hasImg(`${ci}.webp`) ? `<img class="syeti ${sil ? "ysil" : ""} ${ci.startsWith("baeck") ? "sbaeck" : ""}" src="pets/${ci}.webp${pv()}" alt="">` : "";
+  return `<div class="sscene ${cls}" ${hasImg(`${img}.webp`) ? `style="background-image:url('pets/${img}.webp${pv()}')"` : ""}>
     <div class="spets ${who ? "trio" : ""}">${P.me && P.me.stage ? petFig({...P.me}, {scale:.8}) : ""}${who}${P.pp && P.pp.stage ? petFig({...P.pp}, {scale:.8}) : ""}</div></div>`;
 }
 function voteBox(n){
@@ -2555,7 +2558,7 @@ window.advAnswer = async n => { const t = ($("#advAns")||{}).value ? $("#advAns"
 function adventExtra(n){
   const A = adventState(), k = A.key(n), t = ADVENT[n], pa = S.data.partner;
   if (t[0] === "r"){ const nm = t[1] === "acc" ? (PET_ACC[t[2]]||[t[2]])[0] : PET_HAB[t[2]];
-    return `<div class="advx"><div class="advgift">${t[1]==="acc" && hasImg(`acc_${t[2]}.webp`) ? `<img src="pets/acc_${t[2]}.webp" alt="">` : t[1]==="hab" && hasImg(`hab_${t[2]}.webp`) ? `<img class="advhab" src="pets/hab_${t[2]}.webp" alt="">` : "🎁"}</div>
+    return `<div class="advx"><div class="advgift">${t[1]==="acc" && hasImg(`acc_${t[2]}.webp`) ? `<img src="pets/acc_${t[2]}.webp${pv()}" alt="">` : t[1]==="hab" && hasImg(`hab_${t[2]}.webp`) ? `<img class="advhab" src="pets/hab_${t[2]}.webp${pv()}" alt="">` : "🎁"}</div>
       <p class="advtxt">Im Türchen liegt etwas für deinen Begleiter: <b>${esc(nm)}</b>! ${t[1]==="acc" ? "Anlegen kannst du es unter Begleiter › Sammlung." : "Ein neuer Raum unter Begleiter."}</p>
       ${n === 24 ? `<button class="btn limeb" onclick="$('#info').close();W.mode='year';location.hash='#/wrapped';setTimeout(startWrapped,400)">Euer Jahres-Wrapped ansehen</button>` : ""}</div>`; }
   if (t[0] === "m"){ const L = chronicle(), e = L.length ? L[hashN("m" + k) % L.length] : null;
@@ -2583,7 +2586,7 @@ window.openAdvent = async (n, again) => {
   $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button>
     ${storyScene(c.s, "big", n)}<div class="eyebrow" style="margin-top:14px">${n}. Dezember · Kapitel ${n}</div>
     <div class="h1" style="font-size:clamp(24px,5.5vw,32px);margin:4px 0 10px">${esc(c.t)}</div><p class="story">${storyText(n)}</p>${fresh}
-    ${n === 24 || (n >= 19 && yetiState().friend) ? `<div class="advx yeti"><img src="pets/yeti_freund.webp" alt=""><p class="advtxt">Der Frost-Yeti ist jetzt euer Freund – er wohnt ab sofort bei euch im Zuhause.</p></div>` : ""}
+    ${n === 24 || (n >= 19 && yetiState().friend) ? `<div class="advx yeti"><img src="pets/yeti_freund.webp${pv()}" alt=""><p class="advtxt">Der Frost-Yeti ist jetzt euer Freund – er wohnt ab sofort bei euch im Zuhause.</p></div>` : ""}
     ${adventExtra(n)}
     <div class="inl" style="justify-content:space-between;margin-top:14px">${n > 1 ? `<button class="btn ghost small" onclick="openAdvent(${n-1})">‹ Kapitel ${n-1}</button>` : "<span></span>"}
       ${n < Math.min(24, A.day) || (A.d.getMonth() === 0 && n < 24) ? `<button class="btn ghost small" onclick="openAdvent(${n+1})">Kapitel ${n+1} ›</button>` : ""}</div>`;
@@ -2596,7 +2599,7 @@ function renderAdventTab(head){
   const seg = `<div class="seg sub">${[["kal","Kalender"],["story","Geschichte"],["fragen","Fragen"],["yeti","Boss"]].map(([k,l])=>`<button class="${sub===k?"on":""}" onclick="S.advTab='${k}';quietRoute()">${l}</button>`).join("")}</div>`;
   let h = "";
   if (A.d.getMonth() === 10){ setView(head + adventCard()); return; }
-  if (sub === "kal") h = `<section class="card reveal advent big"><div class="advhead" ${hasImg("adv_kopf.webp")?`style="background-image:url('pets/adv_kopf.webp')"`:""}>
+  if (sub === "kal") h = `<section class="card reveal advent big"><div class="advhead" ${hasImg("adv_kopf.webp")?`style="background-image:url('pets/adv_kopf.webp${pv()}')"`:""}>
       <div><small>Adventskalender ${A.y}</small><b>${esc(storyTitle())}</b><span>${esc(STORY.sub)}</span></div></div><div class="adoors">${adventDoors(A)}</div></section>`;
   if (sub === "story"){ const last = Math.min(24, A.day || 24);
     h = Array.from({length:last}, (_, i) => last - i).filter(n=>A.opened[A.key(n)]).map(n=>`<section class="card reveal schap" onclick="openAdvent(${n})">${storyScene(STORY.ch[n].s, "", n)}<div><div class="eyebrow">Kapitel ${n}</div><h3>${esc(STORY.ch[n].t)}</h3><p class="story clamp">${storyText(n)}</p></div></section>`).join("")
@@ -2604,7 +2607,7 @@ function renderAdventTab(head){
   }
   if (sub === "fragen") h = Object.keys(ADVENT_Q).map(Number).filter(n=>n <= Math.max(A.day, A.d.getMonth() === 0 ? 24 : 0)).map(n=>`<section class="card reveal">${questionBox(n).replace('id="advAns"', `id="advAns" data-n="${n}"`).replace(`advAnswer(${n})`, `advAnswerTab(${n})`)}</section>`).join("")
     || emptyArt("leer_post", "Noch keine Fragen", "Die erste Frage wartet am 3. Dezember.");
-  if (sub === "yeti") h = `<section class="card reveal yetic"><div class="yfig"><img ${Y.secret ? 'class="ysil"' : ""} src="pets/${Y.friend ? "yeti_freund" : "boss_yeti"}.webp" alt=""></div><div>
+  if (sub === "yeti") h = `<section class="card reveal yetic"><div class="yfig"><img ${Y.secret ? 'class="ysil"' : ""} src="pets/${Y.friend ? "yeti_freund" : "boss_yeti"}.webp${pv()}" alt=""></div><div>
       <div class="eyebrow">Advents-Boss</div><h3 style="font-size:24px;margin:4px 0">${Y.friend ? "Der Frost-Yeti ist euer Freund" : Y.name}</h3>
       ${Y.friend ? `<p class="help">Er wohnt jetzt bei euch im Zuhause. Seine Trophäe steht im Regal.</p>` : `<div class="ybar big"><i style="width:${Y.pct}%"></i></div><p class="help">${Math.round(Y.hp)} von ${Y.max} ${Y.secret ? "Punkten" : "Frost-Punkten"} übrig</p>`}
       <p class="help">${Y.secret ? "Irgendwer hat sich hier versteckt. Jedes geöffnete Türchen, jede Antwort, jede Abstimmung und jeder gemeinsame Abend im Dezember bringt euch ihm ein Stück näher." : "Jedes geöffnete Türchen, jede Antwort, jede Abstimmung und jeder gemeinsame Abend im Dezember taut ihn ein bisschen auf. Spätestens an Heiligabend wird er euer Freund – versprochen."}</p></div></section>`;
@@ -2758,7 +2761,7 @@ function wishCard(){
   const pa = S.data.partner, mine = (S.data.wishes||[]).map(w=>({...w, own:true})), theirs = ((pa||{}).wishes||[]).map(w=>({...w, own:false}));
   const done = w => !!(w.done || (S.data.wish_done||{})[w.id] || ((pa||{}).wish_done||{})[w.id]);
   const all = [...mine, ...theirs].sort((a,b)=>done(a)-done(b) || b.at-a.at), open = all.filter(w=>!done(w)), ok = all.filter(done);
-  return `<section class="card reveal wishc" ${hasImg("hab_wunschbaum.webp")?`style="--wb:url('pets/hab_wunschbaum.webp')"`:""}><h3>🌳 Wunschbaum</h3>
+  return `<section class="card reveal wishc" ${hasImg("hab_wunschbaum.webp")?`style="--wb:url('pets/hab_wunschbaum.webp${pv()}')"`:""}><h3>🌳 Wunschbaum</h3>
     <p class="help" style="margin-top:0">Was wollt ihr zusammen machen – spielen, erleben, essen gehen? Erfüllte Wünsche werden zu Erinnerungen.</p>
     ${open.map(w=>`<div class="wish"><span>${WCAT[w.cat][0]}</span><div><b>${esc(w.t)}</b><small>${w.own ? "dein Wunsch" : `von ${esc(pa.name)}`}</small></div>
       <button class="chip" onclick="wishDone('${w.id}',${w.own})">✓ Erfüllt</button>${w.own?`<button class="chip" title="Löschen" onclick="wishDel('${w.id}')">✕</button>`:""}</div>`).join("") || `<div class="emptyin">${fxImg("wish_blatt","ea")}<p class="help">Noch keine Wünsche – häng den ersten auf!</p></div>`}
@@ -2875,7 +2878,7 @@ const GIFTS = {gift_blume:["eine Blume","🌸"], gift_keks:["einen Herz-Keks","�
   gift_stein:["einen Herz-Stein","🪨"], gift_apfel:["einen Apfel","🍎"], gift_muschel:["eine Muschel","🐚"]};
 const TRIP_HOURS = 3;
 const tripImg = t => hasImg(`${t[0]}.webp`) ? t[0] : t[3];
-const giftIcon = (g, cls="") => hasImg(`${g}.webp`) ? `<img class="${cls}" src="pets/${g}.webp" alt="">` : (GIFTS[g]||["","🎁"])[1];
+const giftIcon = (g, cls="") => hasImg(`${g}.webp`) ? `<img class="${cls}" src="pets/${g}.webp${pv()}" alt="">` : (GIFTS[g]||["","🎁"])[1];
 // alle Ausflüge von beiden Seiten
 function allTrips(){ const pa = S.data.partner || {};
   return [...(S.data.visits||[]).map(v=>({...v, mine:1})), ...((pa.visits)||[]).map(v=>({...v, mine:0}))].filter(v=>v.kind === "trip" && TRIP_BY_ID[v.item]).sort((a,b)=>a.at-b.at); }
@@ -2889,7 +2892,7 @@ window.openTrip = () => {
   $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button><div class="eyebrow">Ausflug</div>
     <div class="h1" style="font-size:clamp(24px,5.5vw,32px);margin:4px 0 6px">Wohin geht's heute?</div>
     <p class="help" style="margin:0 0 12px">${esc(petName(me))} und ${esc(pa.pet ? (pa.pet.nick || pa.pet.stage_name) : "sein Freund")} sind etwa ${TRIP_HOURS} Stunden unterwegs und bringen ein Erinnerungsfoto mit. ${esc(pa.name)} bekommt Bescheid.</p>
-    <div class="trips">${L.map(t=>`<button class="tripc" onclick="startTrip('${t[0]}')" style="background-image:url('pets/${tripImg(t)}.webp')"><b>${esc(t[1])}</b></button>`).join("")}</div>`;
+    <div class="trips">${L.map(t=>`<button class="tripc" onclick="startTrip('${t[0]}')" style="background-image:url('pets/${tripImg(t)}.webp${pv()}')"><b>${esc(t[1])}</b></button>`).join("")}</div>`;
   if (!$("#info").open) $("#info").showModal();
 };
 window.startTrip = async id => {
@@ -2902,7 +2905,7 @@ window.startTrip = async id => {
 window.openTripPhoto = id => {
   const t = allTrips().find(x=>x.id === id); if (!t) return; const T = TRIP_BY_ID[t.item], P = storyPets();
   $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button>
-    <div class="sscene big photo" style="background-image:url('pets/${tripImg(T)}.webp')"><div class="spets">${P.me && P.me.stage ? petFig({...P.me}, {scale:.8}) : ""}${P.pp && P.pp.stage ? petFig({...P.pp}, {scale:.8}) : ""}</div></div>
+    <div class="sscene big photo" style="background-image:url('pets/${tripImg(T)}.webp${pv()}')"><div class="spets">${P.me && P.me.stage ? petFig({...P.me}, {scale:.8}) : ""}${P.pp && P.pp.stage ? petFig({...P.pp}, {scale:.8}) : ""}</div></div>
     <div class="eyebrow" style="margin-top:12px">${fdate(new Date(t.at*1000))}</div><div class="h1" style="font-size:clamp(24px,5.5vw,32px);margin:4px 0">${esc(T[1])}</div>
     <p class="help">${t.mine ? "Du hast" : `${esc((S.data.partner||{}).name || "")} hat`} die beiden losgeschickt.</p>`;
   if (!$("#info").open) $("#info").showModal();
@@ -2959,21 +2962,21 @@ function homeCard(){
   const P = S.data.pet || {}, ev = pa ? duoEvenings(pa) : null, b = bond(), pb = pairBond(), sea = SEASON_OF(nowD().getMonth()), Y = adventSeason() || nowD().getMonth() === 0 ? yetiState() : null;
   const T = [];
   const raids = (P.history||[]).filter(h=>h.won && h.kind==="raid").slice(-3);
-  raids.forEach(r=>T.push([hasImg(`boss_${r.id}.webp`) ? `pets/boss_${r.id}.webp` : "", `${r.name} besiegt`, r.icon]));
+  raids.forEach(r=>T.push([hasImg(`boss_${r.id}.webp`) ? `pets/boss_${r.id}.webp${pv()}` : "", `${r.name} besiegt`, r.icon]));
   const both = pa ? chronicle().filter(e=>e.id.startsWith("bd:")).length : 0;
-  if (both) T.push(["pets/tro_pokal.webp", `${both} Spiel${both>1?"e":""} beide durchgespielt`]);
-  if ((P.wins||0) >= 10) T.push(["pets/tro_medaille.webp", `${P.wins} Bosse besiegt`]);
-  if (ev && ev.n >= 50) T.push(["pets/tro_rahmen.webp", "50 gemeinsame Abende – euer Foto"]);
-  if (Y && Y.friend) T.push(["pets/tro_yeti.webp", "Frost-Yeti – jetzt euer Freund"]);
-  if (b && b.lvl >= 7) T.push(["pets/tro_herzkristall.webp", "Unzertrennlich"]);
+  if (both) T.push(["pets/tro_pokal.webp" + pv(), `${both} Spiel${both>1?"e":""} beide durchgespielt`]);
+  if ((P.wins||0) >= 10) T.push(["pets/tro_medaille.webp" + pv(), `${P.wins} Bosse besiegt`]);
+  if (ev && ev.n >= 50) T.push(["pets/tro_rahmen.webp" + pv(), "50 gemeinsame Abende – euer Foto"]);
+  if (Y && Y.friend) T.push(["pets/tro_yeti.webp" + pv(), "Frost-Yeti – jetzt euer Freund"]);
+  if (b && b.lvl >= 7) T.push(["pets/tro_herzkristall.webp" + pv(), "Unzertrennlich"]);
   const trip = tripNow(), gift = giftForMe(), done = tripsDone().slice(-1)[0];
   const sc = trip ? null : pb ? homeScene(pb.lvl) : b ? homeScene(b.lvl) : null;
-  const bg = hasImg(`hab_zuhause_${sea}.webp`) ? `style="background-image:url('pets/hab_zuhause_${sea}.webp')"` : "";
+  const bg = hasImg(`hab_zuhause_${sea}.webp`) ? `style="background-image:url('pets/hab_zuhause_${sea}.webp${pv()}')"` : "";
   const pn = pp ? (pp.nick || pp.stage_name) : "";
   return `<section class="card reveal homec"><div class="ch"><span class="ic">${ICONS.home}</span><h3>${pa ? "Euer Zuhause" : "Zuhause"}</h3><span class="sp"></span>${pb ? `<span class="pill bondp">${pb.icon} ${esc(pb.name)}</span>` : ""}</div>
     <div class="home" ${bg}><div class="shelf">${T.slice(0,9).map(([src,t,ic])=>`<span class="tro" title="${esc(t)}">${src ? `<img src="${src}" alt="">` : ic||"🏆"}</span>`).join("")}</div>
-      ${sc && hasImg(`bond_${sc[1]}.webp`) ? `<img class="hprop p-${sc[1]}" src="pets/bond_${sc[1]}.webp" alt="">` : ""}
-      ${Y && Y.friend && nowD().getMonth() !== 10 ? `<img class="hyeti" src="pets/yeti_freund.webp" alt="Frost-Yeti">` : ""}
+      ${sc && hasImg(`bond_${sc[1]}.webp`) ? `<img class="hprop p-${sc[1]}" src="pets/bond_${sc[1]}.webp${pv()}" alt="">` : ""}
+      ${Y && Y.friend && nowD().getMonth() !== 10 ? `<img class="hyeti" src="pets/yeti_freund.webp${pv()}" alt="Frost-Yeti">` : ""}
       ${trip ? `<span class="hnote">${hasImg("gift_zettel.webp") ? fxImg("gift_zettel") : fxImg("bond_postkarte")}<small>Sind ${esc(TRIP_BY_ID[trip.item][2])} – zurück um ${new Date((trip.at + TRIP_HOURS*3600)*1000).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}</small></span>`
         : `<div class="hpets">${petFig({...me}, {scale:.62})}${pp && pp.stage ? petFig({...pp}, {scale:.62}) : ""}</div>${gift ? `<span class="hgift">${giftIcon(gift.item)}</span>` : ""}`}</div>
     ${pb ? `<div class="bondbar"><div class="bl"><span class="pill lv">Stufe ${pb.lvl + 1} von 8</span><b>${esc(pb.name)}</b><span class="sp"></span><small>${esc(petName(me))} &amp; ${esc(pn)}</small></div>
@@ -3075,7 +3078,7 @@ function applyFx(){
   if (!want || !hasImg(kind + ".webp")) return;
   const n = reducedMotion() ? 5 : (f && f.heavy ? 26 : kind === "fx_gluehwurm" ? 10 : 14), glow = kind === "fx_gluehwurm";
   for (let i = 0; i < n; i++){
-    const e = document.createElement("img"); e.src = `pets/${kind}.webp`; e.alt = "";
+    const e = document.createElement("img"); e.src = `pets/${kind}.webp${pv()}`; e.alt = "";
     const sz = 10 + (hashN(kind + i) % 14), dur = 14 + (hashN("d" + i) % 14);
     e.className = "fxp" + (glow ? " glow" : "") + (reducedMotion() ? " calm" : "");
     e.style.cssText = `left:${hashN("x" + i) % 100}%;width:${sz}px;animation-duration:${dur}s;animation-delay:-${hashN("t" + i) % dur}s;--sw:${(hashN("s" + i) % 60) - 30}px`;
@@ -3086,7 +3089,7 @@ document.addEventListener("visibilitychange", () => { try { applyFx(); } catch(e
 // Silvester: Feuerwerk um Mitternacht (und beim Öffnen in der ersten Stunde)
 function fireworks(){
   if (FXS().noeffects || reducedMotion() || !hasImg("fx_feuerwerk.webp")) return;
-  for (let i = 0; i < 9; i++) setTimeout(()=>{ const e = document.createElement("img"); e.src = "pets/fx_feuerwerk.webp"; e.className = "fwk";
+  for (let i = 0; i < 9; i++) setTimeout(()=>{ const e = document.createElement("img"); e.src = "pets/fx_feuerwerk.webp" + pv(); e.className = "fwk";
     e.style.cssText = `left:${10 + Math.random()*80}%;top:${8 + Math.random()*45}%`; document.body.appendChild(e); sfx("pop"); setTimeout(()=>e.remove(), 1600); }, i * 420);
 }
 setInterval(() => { const d = nowD(); if (d.getMonth() === 0 && d.getDate() === 1 && d.getHours() === 0 && d.getMinutes() < 2 && !S._fw){ S._fw = 1; fireworks(); } }, 30000);
@@ -3230,7 +3233,7 @@ function todayHead(){
   const hi = h < 5 ? "Noch wach" : h < 11 ? "Guten Morgen" : h < 17 ? "Hallo" : h < 22 ? "Guten Abend" : "Na, noch wach";
   const d = nowD().toLocaleDateString("de-DE",{weekday:"long", day:"numeric", month:"long"}), sea = SEASON_OF(nowD().getMonth());
   const M = feat("moment") ? momentOfDay() : null, plan = pa ? planAll().find(x=>x.at.slice(0,10) === isoDay(nowD())) : null;
-  const scene = p && p.stage ? `<button class="hscene" onclick="location.hash='#/begleiter'" title="Zum Begleiter" ${hasImg(`hab_zuhause_${sea}.webp`) ? `style="background-image:url('pets/hab_zuhause_${sea}.webp')"` : ""}>
+  const scene = p && p.stage ? `<button class="hscene" onclick="location.hash='#/begleiter'" title="Zum Begleiter" ${hasImg(`hab_zuhause_${sea}.webp`) ? `style="background-image:url('pets/hab_zuhause_${sea}.webp${pv()}')"` : ""}>
       ${(()=>{ const tr = pa && tripNow(); return tr ? `<span class="hnote big">${hasImg("gift_zettel.webp") ? fxImg("gift_zettel") : fxImg("bond_postkarte")}<small>Sind ${esc(TRIP_BY_ID[tr.item][2])} – zurück um ${new Date((tr.at + TRIP_HOURS*3600)*1000).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}</small></span>`
         : `<span class="hpets2">${petFig(p, {scale:.9})}${pp && pp.stage ? petFig({...pp}, {scale:.9}) : ""}</span>`; })()}${moodBubble(p)}${feat("greetpet") && freshGreet() ? `<span class="pletter">${fxImg("fx_brief")}</span>` : ""}</button>` : "";
   return `<div class="khead today hero2 ${scene ? "" : "noscene"} reveal">${scene}<div class="htxt"><div class="eyebrow">${esc(d)}</div><div class="h1">${hi}${me?`, ${esc(me)}`:""}!</div>
@@ -4466,7 +4469,7 @@ const PET_NORM = {"aeru_1":0.991,"aeru_2":0.812,"aeru_3":0.844,"autumo_1":0.821,
 // grow=true: Wachstum sichtbar (Begleiter-Seite, Zuhause). Feste Kästchen (Nest, Album, Vorschau) nutzen die ausgeglichene Größe, damit nichts abgeschnitten wird.
 const petNorm = (p, grow) => { const k = p && p.stage && `${p.sp}_${p.stage}`; if (grow && k && PET_NORM[k]) return PET_NORM[k]; const b = k && PET_BOX[k]; if (!b) return 1;
   return Math.max(.85, Math.min(1.25, .75 / (Math.pow(b[1], .6) * Math.pow(b[0], .4)))); };
-const petSrc = (sp, stage) => `pets/${sp}_${stage ? stage : "ei"}.webp`;
+const petSrc = (sp, stage) => `pets/${sp}_${stage ? stage : "ei"}.webp${pv()}`;
 // Sitz der Accessoire-Bilder: Breite (in % der Figur) und wo sie hingehören
 const ACC_FIT = {krone:[30,"hat"], zauberhut:[36,"hat"], muetze:[32,"hat"], pirat:[40,"hat"], weihnacht:[36,"hat",4], kuerbis:[30,"hat"], wikinger:[34,"hat"],
   party:[22,"hat"], kapitaen:[36,"hat"], diadem:[30,"hat"], blumen:[34,"hat"], headset:[54,"head"], halo:[34,"halo"], schleife:[22,"hat"], brille:[30,"eyes"], herz:[30,"neck"],
@@ -4485,9 +4488,9 @@ const PET_HEAD2 = {"koppla":[[67,57,72,32],[68,58,72,30],[60,70,77,22]]};
 // Feinkorrektur je Begleiter-Bild und Sitz: [x, y] in Prozentpunkten
 const ACC_ADJ = {"moselle_1":{"hat":[0,-5],"halo":[0,-3]},"moselle_2":{"hat":[0,-5],"halo":[0,-3]},"moselle_3":{"hat":[-2,-9],"halo":[-2,-6]},"koppla_1":{"hat":[0,-2]},"koppla_1b":{"hat":[0,-2]},"koppla_3":{"hat":[-3,-7],"halo":[-3,-5]},"koppla_3b":{"hat":[3,-7],"halo":[3,-5]},"brasu_3":{"hat":[3,-4],"halo":[3,-3]},"neruma_3":{"hat":[0,-6],"halo":[0,-4]},"crysto_3":{"hat":[6,-6],"halo":[6,-4],"head":[3,0],"neck":[3,0]},"nocti_3":{"hat":[0,-8],"halo":[0,-6]},"frostel_3":{"hat":[3,-6],"halo":[3,-4]},"bluma_3":{"hat":[4,-10],"halo":[4,-8],"head":[2,-3]},"sola_3":{"hat":[16,-4],"halo":[16,-2],"head":[15,0],"neck":[15,0],"eyes":[15,0]},"herzi_3":{"hat":[16,-6],"halo":[16,-4],"head":[14,0],"neck":[12,0],"eyes":[14,0]},"tavik_3":{"hat":[0,-5],"halo":[0,-4]},"kairo_3":{"hat":[0,-6],"halo":[0,-4]},"moru_3":{"hat":[0,-10],"halo":[0,-8],"neck":[0,4]},"crysto_2":{"hat":[0,-5],"halo":[0,-3]},"nocti_2":{"hat":[0,-5],"halo":[0,-3]}};
 const hasImg = n => ((S.data||{}).pet_imgs||[]).includes(n);
-const accIcon = id => hasImg(`acc_${id}.webp`) ? `<img src="pets/acc_${id}.webp" alt="">` : (PET_ACC[id]||["",""])[1];
-const bossIcon = b => hasImg(`boss_${b.id}.webp`) ? `<img src="pets/boss_${b.id}.webp" alt="" ${b.secret ? 'class="ysil"' : ""}>` : b.icon;
-const habStyle = h => hasImg(`hab_${h}.webp`) ? `style="background:url('pets/hab_${h}.webp') center/cover"` : "";
+const accIcon = id => hasImg(`acc_${id}.webp`) ? `<img src="pets/acc_${id}.webp${pv()}" alt="">` : (PET_ACC[id]||["",""])[1];
+const bossIcon = b => hasImg(`boss_${b.id}.webp`) ? `<img src="pets/boss_${b.id}.webp${pv()}" alt="" ${b.secret ? 'class="ysil"' : ""}>` : b.icon;
+const habStyle = h => hasImg(`hab_${h}.webp`) ? `style="background:url('pets/hab_${h}.webp${pv()}') center/cover"` : "";
 function petScale(p){
   if (!p.stage) return .5 + .12 * (p.hatch||0) / (p.hatch_need||3);
   const lo = [0,1,10,25][p.stage], hi = [0,10,25,50][p.stage], f = Math.min(1, (p.lvl - lo) / (hi - lo));
@@ -4524,8 +4527,8 @@ function petFig(p, opts={}){
       const org = tr.split(",").map(x => x.replace("-", "")).join(" ");
       const sty = `left:${L.toFixed(1)}%;top:${T.toFixed(1)}%;width:${Wd.toFixed(1)}cqw;height:${Wd.toFixed(1)}cqw;transform-origin:${org};transform:translate(${tr})${rot ? ` rotate(${rot}deg)` : ""}${mir ? " scaleX(-1)" : ""}`;
       // Zweiteiliger Schmuck (Schal, Kette …): das Stück hinter dem Hals liegt HINTER dem Begleiter
-      if (!B && hasImg(`acc_${a}_hinten.webp`)) back += `<span class="pacc img back k-${kind}" style="${sty}"><img src="pets/acc_${a}_hinten.webp" alt=""></span>`;
-      acc += `<span class="pacc img k-${kind}" style="${sty}"><img src="pets/acc_${a}.webp" alt=""></span>`;
+      if (!B && hasImg(`acc_${a}_hinten.webp`)) back += `<span class="pacc img back k-${kind}" style="${sty}"><img src="pets/acc_${a}_hinten.webp${pv()}" alt=""></span>`;
+      acc += `<span class="pacc img k-${kind}" style="${sty}"><img src="pets/acc_${a}.webp${pv()}" alt=""></span>`;
     } else {
       const ay = a === "brille" ? head[2] : ["schleife","blumen","herz","halo"].includes(a) ? head[1] + (a==="halo" ? -6 : 2) : head[1] - 3;
       acc += `<span class="pacc" style="left:${head[0]}%;top:${ay}%">${accIcon(a)}</span>`;
@@ -4735,10 +4738,10 @@ window.petPostcard = async () => {
   const yr = new Date().getFullYear(), I = PET_INFO[p.sp] || {}, c = document.createElement("canvas"); c.width = 1080; c.height = 1350;
   const x = c.getContext("2d"), load = src => new Promise(r=>{ const im = new Image(); im.onload = ()=>r(im); im.onerror = ()=>r(null); im.src = src; });
   const g = x.createLinearGradient(0,0,1080,1350); g.addColorStop(0,"#15111f"); g.addColorStop(1,(I.c||"#A97BFF")+"aa"); x.fillStyle = g; x.fillRect(0,0,1080,1350);
-  const hab = hasImg(`hab_${P.hab||"lichtung"}.webp`) ? await load(`pets/hab_${P.hab||"lichtung"}.webp`) : null;
+  const hab = hasImg(`hab_${P.hab||"lichtung"}.webp`) ? await load(`pets/hab_${P.hab||"lichtung"}.webp${pv()}`) : null;
   x.save(); x.beginPath(); x.roundRect(70,170,940,760,48); x.clip(); if (hab) x.drawImage(hab,70,170,940,760); else { x.fillStyle="#ffffff10"; x.fillRect(70,170,940,760); } x.restore();
   const im = await load(petSrc(p.sp, p.stage)); if (im){ const sz = 620 * petNorm(p); x.drawImage(im, 540 - sz/2, 900 - sz*.97, sz, sz); }
-  for (const ac of [p.acc, p.acc2].filter(a=>a && hasImg(`acc_${a}.webp`))){ const a = await load(`pets/acc_${ac}.webp`), h = (PET_HEAD[p.sp]||[])[Math.max(0,p.stage-1)]; if (a && h){
+  for (const ac of [p.acc, p.acc2].filter(a=>a && hasImg(`acc_${a}.webp`))){ const a = await load(`pets/acc_${ac}.webp${pv()}`), h = (PET_HEAD[p.sp]||[])[Math.max(0,p.stage-1)]; if (a && h){
     const sz = 620 * petNorm(p), [w0, kind] = ACC_FIT[ac]||[30,"hat"], w = sz * w0/100 * Math.max(.7, Math.min(1.35, (h[3]||40)/40)) * (kind==="eyes"?1.25:1), ox = 540 - sz/2, oy = 900 - sz*.97;
     const [ty, fy] = {hat:[h[1]+7,.82], head:[h[1]+8,.5], halo:[h[1]-6,.5], eyes:[h[2],.5], neck:[h[2]+12,0], side:[h[2]+4,.2]}[kind];
     x.drawImage(a, ox + sz*h[0]/100 - w/2, oy + sz*ty/100 - w*fy, w, w); } }
@@ -4780,14 +4783,14 @@ function petFab(){
   const fresh = store.get("gr_petseen", "") !== nkey;
   const news = fresh && ((g.xp > 0) || (P.eggs_ready||[]).length || (P.loot||[]).length || (p && p.stage));
   fab.innerHTML = p ? `<img class="${p.shiny?"shiny":""}" src="${petSrc(p.sp, p.stage)}" alt="">${news?`<i class="fabdot">${g.xp > 0 ? "+" + (g.xp > 999 ? Math.round(g.xp/100)/10 + "k" : g.xp) : "!"}</i>`:""}`
-    : `<img src="pets/moselle_ei.webp" alt="">${(P.pets||[]).length ? "" : `<i class="fabdot">!</i>`}`;
+    : `<img src="pets/moselle_ei.webp${pv()}" alt="">${(P.pets||[]).length ? "" : `<i class="fabdot">!</i>`}`;
   fab.classList.toggle("egg", !p || !p.stage);
 }
 function petMini(){
   if (!S.data.pet) return "";
   const p = petActive();
   if (!p) return `<section class="card reveal petmini" onclick="location.hash='#/begleiter'" style="cursor:pointer"><h3>🥚 Begleiter</h3>
-    <div class="pstage hab-lichtung"><div class="pdecor"></div><div class="pwrap egg" style="--s:.5;--wob:2"><img class="pimg" src="pets/moselle_ei.webp" alt=""></div><div class="pbub">Ein Ei wartet auf dich!</div></div>
+    <div class="pstage hab-lichtung"><div class="pdecor"></div><div class="pwrap egg" style="--s:.5;--wob:2"><img class="pimg" src="pets/moselle_ei.webp${pv()}" alt=""></div><div class="pbub">Ein Ei wartet auf dich!</div></div>
     <p class="help" style="margin:10px 0 0">Such dir ein Ei aus – es wächst mit deinem Spielen.</p></section>`;
   const prog = p.stage ? (p.xp - p.xp_lv) / Math.max(1, p.xp_next - p.xp_lv) * 100 : p.hatch / p.hatch_need * 100;
   const wb = ((S.data.pet||{}).current||{}).week, g = petGains(p);
@@ -6734,7 +6737,7 @@ function aeDraw(){
   const accs = Object.keys(PET_ACC).filter(a => hasImg(`acc_${a}.webp`) && ACC_FIT[a]);
   const n = Object.values(ACC_USER).reduce((k, o) => k + Object.keys(o).length, 0);
   $("#aeDlg").innerHTML = `<div class="aehead"><b>Sitz einstellen</b>
-      <div class="aeacc">${accs.map(a=>`<button class="chip ${a===AE.a?"on":""}" onclick="aePick('${a}')" title="${esc((PET_ACC[a]||[a])[0])}"><img src="pets/acc_${a}.webp" alt=""></button>`).join("")}</div>
+      <div class="aeacc">${accs.map(a=>`<button class="chip ${a===AE.a?"on":""}" onclick="aePick('${a}')" title="${esc((PET_ACC[a]||[a])[0])}"><img src="pets/acc_${a}.webp${pv()}" alt=""></button>`).join("")}</div>
       <div class="inl" style="gap:6px">${[[0,"Alle Stufen"],[1,"Stufe 1"],[2,"Stufe 2"],[3,"Stufe 3"]].map(([k,l])=>`<button class="chip ${AE.st===k?"on":""}" onclick="AE.st=${k};AE.sel=null;aeDraw()">${l}</button>`).join("")}
       <span class="help" id="aeMsg">${n} Anpassungen gespeichert</span><button class="btn ghost small" style="margin-left:auto" onclick="$('#aeDlg').close()">Fertig</button></div>
       <div class="aebar" id="aeBar">${aeBarHtml()}</div></div>

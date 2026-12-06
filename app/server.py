@@ -4878,7 +4878,7 @@ def shared_data(cfg, games):
         "greets": kv_get("greets", []) or [], "push_topic": (cfg.get("push_topic") or "").strip() or None, "partner_url": (cfg.get("partner_url") or "").strip() or None,
         # nur im verschlüsselten data.enc: damit das Handy „Wir zwei“ ohne PC lesen/schreiben kann (partner_live.enc)
         "partner_code": (cfg.get("partner_code") or "").strip() or None,
-        "ui": kv_get("ui", {}) or {}, "ghist": game_history(), "pet": pet_state(cfg), "pet_raw": kv_get("pet", {}) or {}, "pet_imgs": sorted(n for n in os.listdir(os.path.join(WEB_DIR, "pets")) if n.endswith(".webp")) if os.path.isdir(os.path.join(WEB_DIR, "pets")) else [],
+        "ui": kv_get("ui", {}) or {}, "ghist": game_history(), "pet": pet_state(cfg), "pet_raw": kv_get("pet", {}) or {}, "pets_v": pets_version(), "pet_imgs": sorted(n for n in os.listdir(os.path.join(WEB_DIR, "pets")) if n.endswith(".webp")) if os.path.isdir(os.path.join(WEB_DIR, "pets")) else [],
         "trophies": read_json(EXTRAS_PATH, {}).get("trophies") or [],
         "free_games": read_json(EXTRAS_PATH, {}).get("free") or [],
         "snotes": kv_get("snotes", {}),
