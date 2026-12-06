@@ -2272,7 +2272,9 @@ async function ntfyPartner(title, message, tags=["video_game"]){
 /* ---------- Was ist neu ---------- */
 // „Was ist neu“: alles vom 22.11.2026 (Update am Morgen + großer Umbau). Antippen springt an die Stelle.
 // „Was ist neu“: alles vom 22.11.2026. Antippen springt an die Stelle.
-const CHANGELOG = [{v:"2026-12-05", top:[
+const CHANGELOG = [{v:"2026-12-06", top:[
+    ["Neue Accessoires: Hüte, Haarreifen, Schal und Kette sitzen jetzt richtig auf den Begleitern – der Schal liegt sogar hinten um den Hals", "#/begleiter"]]},
+  {v:"2026-12-05", top:[
     ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
     ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
     ["Spiele haben jetzt einfache deutsche Kategorien – fast überall automatisch ausgefüllt", "#/spiele"],
@@ -4455,9 +4457,9 @@ const petNorm = (p, grow) => { const k = p && p.stage && `${p.sp}_${p.stage}`; i
 const petSrc = (sp, stage) => `pets/${sp}_${stage ? stage : "ei"}.webp`;
 // Sitz der Accessoire-Bilder: Breite (in % der Figur) und wo sie hingehören
 const ACC_FIT = {krone:[30,"hat"], zauberhut:[36,"hat"], muetze:[32,"hat"], pirat:[40,"hat"], weihnacht:[36,"hat"], kuerbis:[30,"hat"], wikinger:[34,"hat"],
-  party:[22,"hat"], kapitaen:[36,"hat"], diadem:[30,"hat"], blumen:[34,"hat"], headset:[40,"head"], halo:[34,"halo"], schleife:[22,"hat"], brille:[30,"eyes"], herz:[20,"neck"],
+  party:[22,"hat"], kapitaen:[36,"hat"], diadem:[30,"hat"], blumen:[34,"hat"], headset:[40,"head"], halo:[34,"halo"], schleife:[22,"hat"], brille:[30,"eyes"], herz:[30,"neck"],
   herzreif:[32,"hat"], hasenohren:[34,"hat"], sonnenhut:[42,"hat"],
-  schal:[34,"neck"], geweih:[38,"hat"], ohrenschuetzer:[40,"head"], wichtel:[36,"hat"], lichterkette:[36,"neck"], sternkrone:[32,"hat"], zuckerstange:[24,"side"], silvester:[30,"eyes"], hexenhut:[40,"hat"]};
+  schal:[34,"neck"], geweih:[38,"hat"], ohrenschuetzer:[40,"head"], wichtel:[36,"hat"], lichterkette:[42,"neck"], sternkrone:[32,"hat"], zuckerstange:[24,"side"], silvester:[30,"eyes"], hexenhut:[40,"hat"]};
 // Feinkorrektur je Begleiter-Bild und Sitz: [x, y] in Prozentpunkten
 const ACC_ADJ = {};
 const hasImg = n => ((S.data||{}).pet_imgs||[]).includes(n);
@@ -4483,7 +4485,7 @@ function petFig(p, opts={}){
       const [w0, kind] = ACC_FIT[a] || [30,"hat"];
       const hs = Math.max(.7, Math.min(1.35, (head[3]||40) / 40)), w = Math.round(w0 * hs * (kind==="eyes" ? 1.25 : 1));
       const fh = Math.max(8, head[2] - head[1]), chin = head[2] + fh * .68, adj = (ACC_ADJ[`${p.sp}_${p.stage}`]||{})[kind] || [0,0];
-      const pos = {hat:[head[0], head[1] + 7, "-50%,-82%"], head:[head[0], head[1] + fh * .55, "-50%,-50%"], halo:[head[0], head[1] - 6, "-50%,-50%"],
+      const pos = {hat:[head[0], head[1] + 7, "-50%,-93%"], head:[head[0], head[1] + fh * .55, "-50%,-50%"], halo:[head[0], head[1] - 6, "-50%,-50%"],
         eyes:[head[0], head[2], "-50%,-50%"], neck:[head[0], chin, "-50%,-30%"], side:[head[0] + (head[3]||40) * .62, head[2] + fh * .35, "-50%,-50%"]}[kind];
       const sty = `left:${pos[0] + adj[0]}%;top:${pos[1] + adj[1]}%;width:${w}cqw;height:${w}cqw;transform:translate(${pos[2]})`;
       // Zweiteiliger Schmuck (Schal, Kette …): das Stück hinter dem Hals liegt HINTER dem Begleiter
