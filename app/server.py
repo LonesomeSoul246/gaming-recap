@@ -4742,6 +4742,16 @@ def sync_async():
 ACC_SITZ_PATH = os.path.join(WEB_DIR, "acc_sitz.json")
 
 
+def pets_version():
+    """Kurzer Fingerabdruck aller Begleiter-Bilder (Name, Größe, Zeit) – ändert sich, sobald ein Bild ausgetauscht wird."""
+    d = os.path.join(WEB_DIR, "pets")
+    try:
+        parts = sorted(f"{n}:{int(os.stat(os.path.join(d, n)).st_mtime)}:{os.stat(os.path.join(d, n)).st_size}" for n in os.listdir(d) if n.endswith(".webp"))
+    except OSError:
+        return "0"
+    return hashlib.sha1("|".join(parts).encode()).hexdigest()[:10]
+
+
 def acc_sitz_set(key, acc, val):
     """Feinschliff eines Accessoires an einem Begleiter-Bild speichern: val = [dx, dy, Größe, Drehung] oder None = zurücksetzen."""
     key, acc = str(key or "")[:40], str(acc or "")[:40]
@@ -5271,7 +5281,7 @@ class Handler(BaseHTTPRequestHandler):
             return host in ("localhost", "127.0.0.1")
         return bool(load_config().get("lan")) and re.fullmatch(r"\d+\.\d+\.\d+\.\d+", host) is not None
 
-    def _send(self, code, body, ctype="application/json; charset=utf-8", cache=False, etag=None):
+    def _send(self, code, body, ctype="application/json; charset=utf-8", cache=False, etag=None, extra=None):
         if isinstance(body, (dict, list)):
             body = json.dumps(body, ensure_ascii=False).encode("utf-8")
         elif isinstance(body, str):
@@ -5288,6 +5298,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache" if cache == "revalidate" else "max-age=86400" if cache else "no-store")
         if etag:
             self.send_header("ETag", etag)
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "SAMEORIGIN")   # Rundgang läuft in einem eigenen Fenster derselben App; fremde Seiten bleiben gesperrt
         self.end_headers()
@@ -5299,8 +5311,13 @@ class Handler(BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         path = url.path
         if path in ("/", "/index.html"):
+            # Neue Bilder sofort sichtbar (6.12.: alter Schal hing am PC fest): Ändert sich ein Bild, leert der
+            # Browser einmal seinen Speicher für diese App. Merker im Cookie (nur 127.0.0.1, keine Daten darin).
+            pv, extra = pets_version(), None
+            if f"gr_pv={pv}" not in (self.headers.get("Cookie") or ""):
+                extra = {"Clear-Site-Data": '"cache"', "Set-Cookie": f"gr_pv={pv}; Max-Age=31536000; Path=/; SameSite=Strict"}
             with open(os.path.join(WEB_DIR, "index.html"), "rb") as f:
-                return self._send(200, f.read(), "text/html; charset=utf-8")
+                return self._send(200, f.read(), "text/html; charset=utf-8", extra=extra)
         if re.fullmatch(r"/pets/[a-z][a-z0-9_]{1,40}\.webp", path):
             fp = os.path.join(WEB_DIR, "pets", path.rsplit("/", 1)[1])
             if os.path.exists(fp):

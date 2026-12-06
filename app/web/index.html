@@ -1689,7 +1689,7 @@ async function loadCloud(force){
     visits: kvs.visits, dates: kvs.dates, fx: kvs.fx, seen_new: kvs.seen_new, pairs: kvs.pairs, cats: kvs.cats, pet_names: snap.pet_names || null,
     playing:[], can_edit:false, period: p ? p.info : {period:"all"}, period_minutes: p ? p.pm : null};
   if (kvs.pet && kvs.pet !== snap.pet_raw){ S.data.pet_raw = kvs.pet; petOverlay(kvs.pet); }   // Begleiter-Änderung wartet noch auf den PC
-  localRewards(); partnerLive();
+  localRewards(); partnerLive(); setTimeout(pushLive, 2500);   // eigenen Stand auch ohne neue Änderung teilen (z. B. nach PC-Update)
   S.pcache = {}; S.yearPM = undefined; S.yearInfo = undefined; syncTheme();
   applyEstimate(); buildGroups(); header(); route(); flushEdits(); setTimeout(saveYearArchive, 1500);
 }
@@ -2283,7 +2283,8 @@ const CHANGELOG = [{v:"2026-12-06", top:[
     ["Hüte und Schmuck bei allen 20 Begleitern auf allen Stufen einzeln eingestellt", "#/begleiter"],
     ["Alle Hüte, Haarreifen, Brillen und Halsschmuck neu gezeichnet – sitzen jetzt richtig herum und in passender Größe", "#/begleiter"],
     ["Koppla: der linke Kopf trägt sein Accessoire jetzt gespiegelt, passend zur Blickrichtung", "#/begleiter"],
-    ["Große Begleiter am PC werden oben nicht mehr abgeschnitten", "#/begleiter"]], groups:[]},
+    ["Große Begleiter am PC werden oben nicht mehr abgeschnitten", "#/begleiter"],
+    ["Autumo, Frostius, Blossom, Solero, Vexa und Aeru neu gezeichnet – endlich gestochen scharf", "#/begleiter"]], groups:[]},
   {v:"2026-12-05", top:[
     ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
     ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
@@ -2562,8 +2563,16 @@ function adventExtra(n){
       : `<p class="advtxt">Eure Geschichte fängt gerade erst an – jeder Abend wird eine Erinnerung.</p>`}</div>`; }
   if (t[0] === "q") return questionBox(n);
   if (t[0] === "j"){ const both = A.theirs.has(k) || !pa;
-    return both ? questionBox(n) : `<div class="advx"><div class="advgift">${fxImg("fx_brief") || "💌"}</div><p class="advtxt">Ein <b>gemeinsames Türchen</b>! Es geht ganz auf, sobald auch ${esc(pa.name)} es geöffnet hat – ${esc(pa.name)} bekommt gerade Bescheid.</p></div>`; }
+    return both ? questionBox(n) : `<div class="advx"><div class="advgift">${fxImg("fx_brief") || "💌"}</div><p class="advtxt">Ein <b>gemeinsames Türchen</b>! Es geht ganz auf, sobald auch ${esc(pa.name)} es geöffnet hat – ${esc(pa.name)} bekommt gerade Bescheid.</p>${advSyncHint(pa)}</div>`; }
   return "";
+}
+// Ehrlich zeigen, wie aktuell der Stand des Partners ist (6.12.: Gina hatte geöffnet, es kam aber nichts an)
+function advSyncHint(pa){
+  const at = [pa.live_at, pa.at].filter(Boolean).sort().pop(); if (!at) return "";
+  const d = new Date(at), today = new Date().toDateString() === d.toDateString();
+  const when = (today ? "heute " : d.toLocaleDateString("de-DE", {day:"numeric", month:"numeric"}) + " ") + d.toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"});
+  const mine = CLOUD && S.snap && !S.snap.partner_code ? ` Dein Handy kann deinen Stand erst direkt teilen, wenn dein PC einmal mit der neuen Version an war.` : "";
+  return `<p class="help">Letzter Stand von ${esc(pa.name)}: ${when}.${today ? "" : ` Hat ${esc(pa.name)} schon geöffnet, kommt es an, sobald ihre App den Stand teilt.`}${mine}</p>`;
 }
 window.openAdvent = async (n, again) => {
   const A = adventState(), k = A.key(n), t = ADVENT[n], pa = S.data.partner, first = !A.opened[k], c = STORY.ch[n];
@@ -4449,20 +4458,11 @@ const PET_HAB = {lichtung:"Lichtung", sterne:"Sternenhimmel", strand:"Strand", z
   weihnachtsstube:"Weihnachtsstube", silvester:"Silvester-Dach", wunschbaum:"Wunschbaum"};
 // Kopf (x, Oberkante, Augen) in Prozent – aus den Bildern ermittelt
 // Kopf je Art/Stufe in % des Bildes: [Mitte x, Oberkante y, Augenhöhe y, Kopfbreite] (aus den Bildern ausgemessen)
-const PET_HEAD = {"brasu":[[35,32,57,55],[28,43,60,37],[20,50,68,30]],"neruma":[[37,52,65,40],[33,54,67,35],[47,63,72,22]],
-  "moselle":[[30,40,58,55],[25,48,63,40],[25,74,81,24]],"crysto":[[27,38,66,50],[30,54,72,35],[22,64,77,30]],
-  "nocti":[[38,46,66,40],[44,62,71,24],[48,63,68,22]],"koppla":[[22,57,72,32],[25,58,72,30],[38,70,77,22]],
-  "frostel":[[25,48,66,40],[27,46,62,35],[19,57,66,22]],"bluma":[[32,47,70,45],[20,52,68,30],[20,66,73,18]],
-  "sola":[[30,32,46,50],[22,44,55,28],[17,66,71,17]],"herzi":[[26,40,57,45],[20,46,60,32],[19,67,73,20]],
-  "tavik":[[30,24,45,50],[33,38,55,28],[32,50,58,18]],"kairo":[[27,44,63,40],[22,45,57,30],[22,38,50,26]],
-  "vexa":[[42,28,55,50],[42,40,53,30],[44,46,52,20]],"aeru":[[30,45,61,35],[22,40,50,32],[18,38,46,26]],
-  "moru":[[42,26,58,60],[42,33,46,36],[48,40,48,20]],"grumbo":[[44,30,60,48],[44,40,55,30],[42,32,45,24]],
-  "blossom":[[25,25,43,34],[20,30,50,28],[25,38,48,20]],"solero":[[52,25,40,50],[48,25,38,40],[50,25,37,36]],
-  "autumo":[[27,38,55,34],[32,40,55,34],[30,35,48,28]],"frostius":[[35,12,32,48],[35,18,35,36],[40,25,37,28]]};
+const PET_HEAD = {"brasu":[[35,32,57,55],[28,43,60,37],[20,50,68,30]],"neruma":[[37,52,65,40],[33,54,67,35],[47,63,72,22]],"moselle":[[30,40,58,55],[25,48,63,40],[25,74,81,24]],"crysto":[[27,38,66,50],[30,54,72,35],[22,64,77,30]],"nocti":[[38,46,66,40],[44,62,71,24],[48,63,68,22]],"koppla":[[22,57,72,32],[25,58,72,30],[38,70,77,22]],"frostel":[[25,48,66,40],[27,46,62,35],[19,57,66,22]],"bluma":[[32,47,70,45],[20,52,68,30],[20,66,73,18]],"sola":[[30,32,46,50],[22,44,55,28],[17,66,71,17]],"herzi":[[26,40,57,45],[20,46,60,32],[19,67,73,20]],"tavik":[[30,24,45,50],[33,38,55,28],[32,50,58,18]],"kairo":[[27,44,63,40],[22,45,57,30],[22,38,50,26]],"vexa":[[42,17,52,55],[45,32,55,40],[42,30,46,22]],"aeru":[[25,37,60,40],[30,37,57,28],[24,33,43,22]],"moru":[[42,26,58,60],[42,33,46,36],[48,40,48,20]],"grumbo":[[44,30,60,48],[44,40,55,30],[42,32,45,24]],"blossom":[[33,27,42,32],[33,33,47,27],[32,34,47,26]],"solero":[[44,47,57,44],[47,45,52,38],[49,37,44,32]],"autumo":[[27,33,58,45],[30,36,62,42],[37,30,53,34]],"frostius":[[40,18,46,55],[40,24,53,44],[38,27,43,18]]};
 // sichtbare Figur je Bild (Breite, Höhe als Anteil) – damit spätere Stufen nicht kleiner wirken, nur weil sie breiter sind
-const PET_BOX = {"brasu_1":[0.917,0.779],"brasu_2":[0.918,0.667],"brasu_3":[0.92,0.554],"neruma_1":[0.921,0.537],"neruma_2":[0.92,0.545],"neruma_3":[0.925,0.442],"moselle_1":[0.925,0.883],"moselle_2":[0.921,0.779],"moselle_3":[0.922,0.462],"crysto_1":[0.917,0.796],"crysto_2":[0.921,0.61],"crysto_3":[0.921,0.543],"nocti_1":[0.925,0.654],"nocti_2":[0.922,0.504],"nocti_3":[0.92,0.526],"koppla_1":[0.917,0.5],"koppla_2":[0.92,0.515],"koppla_3":[0.922,0.419],"frostel_1":[0.925,0.604],"frostel_2":[0.92,0.616],"frostel_3":[0.922,0.508],"bluma_1":[0.8,0.929],"bluma_2":[0.92,0.708],"bluma_3":[0.922,0.461],"sola_1":[0.921,0.925],"sola_2":[0.921,0.662],"sola_3":[0.922,0.394],"herzi_1":[0.921,0.779],"herzi_2":[0.923,0.664],"herzi_3":[0.925,0.433],"tavik_1":[0.825,0.929],"tavik_2":[0.933,0.896],"tavik_3":[0.925,0.687],"kairo_1":[0.912,0.925],"kairo_2":[0.925,0.778],"kairo_3":[0.922,0.833],"vexa_1":[0.921,0.692],"vexa_2":[0.925,0.642],"vexa_3":[0.926,0.705],"aeru_1":[0.917,0.617],"aeru_2":[0.929,0.883],"aeru_3":[0.922,0.833],"moru_1":[0.925,0.779],"moru_2":[0.921,0.892],"moru_3":[0.924,0.772],"grumbo_1":[0.925,0.708],"grumbo_2":[0.929,0.671],"grumbo_3":[0.921,0.744],"blossom_1":[0.708,0.929],"blossom_2":[0.929,0.817],"blossom_3":[0.662,0.825],"solero_1":[0.9,0.938],"solero_2":[0.85,0.779],"solero_3":[0.792,0.912],"autumo_1":[0.767,0.933],"autumo_2":[0.817,0.833],"autumo_3":[0.688,0.733],"frostius_1":[0.792,0.921],"frostius_2":[0.708,0.925],"frostius_3":[0.85,0.933]}
+const PET_BOX = {"brasu_1":[0.917,0.779],"brasu_2":[0.918,0.667],"brasu_3":[0.92,0.554],"neruma_1":[0.921,0.537],"neruma_2":[0.92,0.545],"neruma_3":[0.925,0.442],"moselle_1":[0.925,0.883],"moselle_2":[0.921,0.779],"moselle_3":[0.922,0.462],"crysto_1":[0.917,0.796],"crysto_2":[0.921,0.61],"crysto_3":[0.921,0.543],"nocti_1":[0.925,0.654],"nocti_2":[0.922,0.504],"nocti_3":[0.92,0.526],"koppla_1":[0.917,0.5],"koppla_2":[0.92,0.515],"koppla_3":[0.922,0.419],"frostel_1":[0.925,0.604],"frostel_2":[0.92,0.616],"frostel_3":[0.922,0.508],"bluma_1":[0.8,0.929],"bluma_2":[0.92,0.708],"bluma_3":[0.922,0.461],"sola_1":[0.921,0.925],"sola_2":[0.921,0.662],"sola_3":[0.922,0.394],"herzi_1":[0.921,0.779],"herzi_2":[0.923,0.664],"herzi_3":[0.925,0.433],"tavik_1":[0.825,0.929],"tavik_2":[0.933,0.896],"tavik_3":[0.925,0.687],"kairo_1":[0.912,0.925],"kairo_2":[0.925,0.778],"kairo_3":[0.922,0.833],"vexa_1":[0.921,0.81],"vexa_2":[0.921,0.838],"vexa_3":[0.91,0.921],"aeru_1":[0.921,0.796],"aeru_2":[0.921,0.912],"aeru_3":[0.921,0.898],"moru_1":[0.925,0.779],"moru_2":[0.921,0.892],"moru_3":[0.924,0.772],"grumbo_1":[0.925,0.708],"grumbo_2":[0.929,0.671],"grumbo_3":[0.921,0.744],"blossom_1":[0.783,0.921],"blossom_2":[0.812,0.921],"blossom_3":[0.76,0.921],"solero_1":[0.921,0.756],"solero_2":[0.921,0.875],"solero_3":[0.831,0.921],"autumo_1":[0.921,0.912],"autumo_2":[0.921,0.833],"autumo_3":[0.921,0.892],"frostius_1":[0.863,0.921],"frostius_2":[0.838,0.921],"frostius_3":[0.921,0.827]}
 // Größe je Bild so gewählt, dass jede Weiterentwicklung sichtbar größer ist als die Vorstufe (Höhe und Fläche) – 5.12.
-const PET_NORM = {"aeru_1":0.995,"aeru_2":0.805,"aeru_3":0.843,"autumo_1":0.81,"autumo_2":0.869,"autumo_3":0.998,"blossom_1":0.765,"blossom_2":0.803,"blossom_3":0.922,"bluma_1":0.657,"bluma_2":0.794,"bluma_3":1.126,"brasu_1":0.887,"brasu_2":0.997,"brasu_3":1.128,"crysto_1":0.873,"crysto_2":1.065,"crysto_3":1.127,"frostel_1":1.05,"frostel_2":1.015,"frostel_3":1.126,"frostius_1":0.812,"frostius_2":0.832,"frostius_3":0.8,"grumbo_1":0.951,"grumbo_2":0.989,"grumbo_3":0.917,"herzi_1":0.739,"herzi_2":0.8,"herzi_3":1.122,"kairo_1":0.8,"kairo_2":0.886,"kairo_3":0.843,"koppla_1":1.032,"koppla_2":0.988,"koppla_3":1.126,"moru_1":0.868,"moru_2":0.801,"moru_3":0.892,"moselle_1":0.686,"moselle_2":0.724,"moselle_3":1.126,"neruma_1":1.017,"neruma_2":0.986,"neruma_3":1.122,"nocti_1":0.989,"nocti_2":1.18,"nocti_3":1.128,"sola_1":0.556,"sola_2":0.725,"sola_3":1.126,"solero_1":0.784,"solero_2":0.869,"solero_3":0.818,"tavik_1":0.8,"tavik_2":0.8,"tavik_3":0.973,"vexa_1":0.969,"vexa_2":1.024,"vexa_3":0.954};
+const PET_NORM = {"aeru_1":0.991,"aeru_2":0.812,"aeru_3":0.844,"autumo_1":0.821,"autumo_2":0.786,"autumo_3":0.794,"blossom_1":0.772,"blossom_2":0.81,"blossom_3":0.826,"bluma_1":0.657,"bluma_2":0.794,"bluma_3":1.126,"brasu_1":0.887,"brasu_2":0.997,"brasu_3":1.128,"crysto_1":0.873,"crysto_2":1.065,"crysto_3":1.127,"frostel_1":1.05,"frostel_2":1.015,"frostel_3":1.126,"frostius_1":0.812,"frostius_2":0.836,"frostius_3":0.81,"grumbo_1":0.951,"grumbo_2":0.989,"grumbo_3":0.917,"herzi_1":0.739,"herzi_2":0.8,"herzi_3":1.122,"kairo_1":0.8,"kairo_2":0.886,"kairo_3":0.843,"koppla_1":1.032,"koppla_2":0.988,"koppla_3":1.126,"moru_1":0.868,"moru_2":0.801,"moru_3":0.892,"moselle_1":0.686,"moselle_2":0.724,"moselle_3":1.126,"neruma_1":1.017,"neruma_2":0.986,"neruma_3":1.122,"nocti_1":0.989,"nocti_2":1.18,"nocti_3":1.128,"sola_1":0.556,"sola_2":0.725,"sola_3":1.126,"solero_1":0.798,"solero_2":0.802,"solero_3":0.81,"tavik_1":0.8,"tavik_2":0.8,"tavik_3":0.973,"vexa_1":0.969,"vexa_2":1.028,"vexa_3":0.959};
 // grow=true: Wachstum sichtbar (Begleiter-Seite, Zuhause). Feste Kästchen (Nest, Album, Vorschau) nutzen die ausgeglichene Größe, damit nichts abgeschnitten wird.
 const petNorm = (p, grow) => { const k = p && p.stage && `${p.sp}_${p.stage}`; if (grow && k && PET_NORM[k]) return PET_NORM[k]; const b = k && PET_BOX[k]; if (!b) return 1;
   return Math.max(.85, Math.min(1.25, .75 / (Math.pow(b[1], .6) * Math.pow(b[0], .4)))); };
@@ -6087,12 +6087,14 @@ async function pushLive(){
     live.wishes = S.data.wishes || []; live.wish_done = S.data.wish_done || {};
     live.surprises = (S.data.surprises||[]).map(x=>{ const op = x.reveal <= now; return {id:x.id, reveal:x.reveal, at:x.at, open:op, title:op?x.title:"", text:op?x.text:""}; }).slice(-20);
     live.capsule = cap && cap.open ? {sealed:true, open:cap.open, at:cap.at, ...(cap.open <= now.slice(0,10) ? {text:cap.text, sealed:false} : {})} : null;
+    const sig = JSON.stringify({...live, at:0}); if (sig === store.get("gr_livesig", "")) return;   // nichts Neues → kein Hochladen
     const {repo, token, branch} = S.snap.gh, url = `https://api.github.com/repos/${repo}/contents/partner_live.enc`,
       H = {"Authorization":"Bearer "+token, "Accept":"application/vnd.github+json"};
     let sha; try { const r = await fetch(url + "?ref=" + encodeURIComponent(branch||"main") + "&t=" + Date.now(), {headers:H, cache:"no-store"}); if (r.ok) sha = (await r.json()).sha; } catch(e){}
     const body = await encryptObj(live, S.snap.partner_code);
-    await fetch(url, {method:"PUT", headers:{...H, "Content-Type":"application/json"},
+    const rr = await fetch(url, {method:"PUT", headers:{...H, "Content-Type":"application/json"},
       body: JSON.stringify({message:"Wir zwei vom Handy", content: btoa(body), branch, ...(sha ? {sha} : {})})});
+    if (rr.ok) store.set("gr_livesig", sig);
   } catch(e){ /* offline: beim nächsten Mal */ }
   finally { liveBusy = false; }
 }
