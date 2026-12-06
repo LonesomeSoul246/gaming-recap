@@ -1370,6 +1370,7 @@ p.story{font-size:16px;line-height:1.6;margin:0 0 12px}p.story.clamp{display:-we
 .hnote small{font:800 12px/1.3 var(--font);letter-spacing:0;text-transform:none;background:#000a;color:#fff;padding:4px 10px;border-radius:99px;white-space:nowrap}
 .hero2 .hnote.big{position:absolute;right:12%;bottom:14%;display:flex;flex-direction:column;align-items:center;gap:4px;z-index:1}.hero2 .hnote.big .fx{width:90px}
 @media(max-width:760px){.hero2 .hnote.big{right:auto;left:50%;transform:translateX(-50%);bottom:8%}}
+.home .hyletter{position:absolute;right:6%;bottom:8%;width:11%;background:none;border:0;padding:0;cursor:pointer;z-index:3;font-size:clamp(20px,4vw,34px);animation:bob 2.6s ease-in-out infinite}.home .hyletter img,.home .hyletter .fx{width:100%}
 .home .hgift{position:absolute;left:30%;bottom:8%;width:9%;font-size:clamp(20px,4vw,34px);z-index:3;animation:bob 2.6s ease-in-out infinite}.home .hgift img{width:100%}
 .trips{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tripc{all:unset;cursor:pointer;height:150px;border-radius:16px;background:#1a2040 center/cover;display:flex;align-items:flex-end;padding:12px;box-sizing:border-box;position:relative;overflow:hidden}
 .tripc::after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(transparent,#000a)}.tripc b{position:relative;z-index:1;color:#fff;font-size:17px}
@@ -2698,6 +2699,7 @@ function chronicle(){
     Object.keys(AD.o || {}).forEach(k => { const y = +k.slice(0, 4); years[y] = (years[y] || 0) + 1; });
     Object.entries(years).forEach(([y, n]) => { if (+y < cur || !adventSeason())
       L.push({id:"adv:" + y, d:`${y}-12-24`, icon:"📖", title:pa ? "Eure Weihnachtsgeschichte" : "Deine Weihnachtsgeschichte", sub:`${n} von 24 Kapiteln`, kind:pa ? "duo" : "auto", open:`openAdventStory(${+y})`}); });
+    { const yg = yetiGoneYear(); if (yg) L.push({id:"yb:" + yg, d:`${yg + 1}-02-01`, icon:"💌", title:"Ein Brief vom Frost-Yeti", kind:pa ? "duo" : "auto", open:`yetiLetter(${yg})`}); }
     Object.entries(ans).forEach(([k, t]) => { const q = ADVENT_Q[+k.slice(8, 10)]; if (!q || !t) return;
       L.push({id:"aq:" + k, d:k, icon:"💬", title:t, sub:q, kind:"moment", me:[0, t], them:their[k] ? [0, their[k]] : null}); }); }
   // eure Momente (Notizen) – gemeinsame Abende als Doppelseite
@@ -2981,6 +2983,27 @@ function giftCard(){
     ${g.note ? `<p class="qans pa" style="margin:6px 0 0"><em>${esc(pa.name)}</em><span style="display:block">${esc(g.note)}</span></p>` : g.auto ? `<p class="help" style="margin:4px 0 0">Ohne Grund – nur weil die beiden sich so gut verstehen.</p>` : ""}</div></section>`;
 }
 
+// Die Yeti-Trophäe bleibt für immer (Marvin 6.12.): sobald in einem Advent mitgemacht wurde und Heiligabend vorbei ist
+function yetiTrophy(){
+  const now = isoDay(nowD()), pa = S.data.partner || {};
+  return Object.keys((S.data.advent||{}).o || {}).concat(pa.advent || []).some(k => /^\d{4}-12-/.test(k) && `${k.slice(0, 4)}-12-24` <= now);
+}
+// Abschied: Ab 1. Februar ist der Yeti ausgezogen und hat einen Brief dagelassen (Marvin 6.12.). → Advent-Jahr oder 0
+function yetiGoneYear(){
+  const now = isoDay(nowD()), ys = [...new Set(Object.keys((S.data.advent||{}).o || {}).map(k => +k.slice(0, 4)))].filter(y => `${y + 1}-02-01` <= now);
+  return ys.length ? Math.max(...ys) : 0;
+}
+window.yetiLetter = Y => {
+  const P = storyPets(), pa = S.data.partner, gift = hasImg("acc_yetimuetze.webp");
+  const hi = pa ? `Hallo ${esc(P.A)} und ${esc(P.B)},` : `Hallo ${esc(P.A)},`;
+  $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="$('#info').close()">✕</button>
+    <div class="advx yeti"><img src="pets/yeti_freund.webp${pv()}" alt=""><div><div class="eyebrow">1. Februar ${Y + 1}</div><b>Ein Brief vom Frost-Yeti</b></div></div>
+    <p class="story">${hi}<br><br>der Winter ist fast vorbei, und ich gehe zurück in mein Schloss in den Bergen. Aber diesmal ist es dort nicht mehr still: Ich nehme ganz viele schöne Erinnerungen an euch mit.<br><br>
+    Danke, dass ich bei euch wohnen durfte. ${gift ? "Ich habe euch etwas Warmes dagelassen, damit ihr an kalten Tagen an mich denkt." : "Ich denke an kalten Tagen ganz fest an euch."}<br><br>
+    Bis zum nächsten Advent – versprochen!<br><br>Euer Frost-Yeti ❄️</p>
+    ${gift ? `<div class="advx"><div class="advgift"><img src="pets/acc_yetimuetze.webp${pv()}" alt=""></div><p class="advtxt">Im Brief liegt eine <b>Yeti-Mütze</b>! Anlegen kannst du sie unter Begleiter › Sammlung.</p></div>` : ""}`;
+  if (!$("#info").open) $("#info").showModal();
+};
 function homeCard(){
   if (!feat("home")) return "";
   const pa = S.data.partner, me = S.data.pet && (S.data.pet.pets||[]).length ? petActive() : null, pp = pa && pa.pet;
@@ -2993,7 +3016,7 @@ function homeCard(){
   if (both) T.push(["pets/tro_pokal.webp" + pv(), `${both} Spiel${both>1?"e":""} beide durchgespielt`]);
   if ((P.wins||0) >= 10) T.push(["pets/tro_medaille.webp" + pv(), `${P.wins} Bosse besiegt`]);
   if (ev && ev.n >= 50) T.push(["pets/tro_rahmen.webp" + pv(), "50 gemeinsame Abende – euer Foto"]);
-  if (Y && Y.friend) T.push(["pets/tro_yeti.webp" + pv(), "Frost-Yeti – jetzt euer Freund"]);
+  if ((Y && Y.friend) || yetiTrophy()) T.push(["pets/tro_yeti.webp" + pv(), "Frost-Yeti – jetzt euer Freund"]);
   if (b && b.lvl >= 7) T.push(["pets/tro_herzkristall.webp" + pv(), "Unzertrennlich"]);
   const trip = tripNow(), gift = giftForMe(), done = tripsDone().slice(-1)[0];
   const sc = trip ? null : pb ? homeScene(pb.lvl) : b ? homeScene(b.lvl) : null;
@@ -3003,6 +3026,7 @@ function homeCard(){
     <div class="home" ${bg}><div class="shelf">${T.slice(0,9).map(([src,t,ic])=>`<span class="tro" title="${esc(t)}">${src ? `<img src="${src}" alt="">` : ic||"🏆"}</span>`).join("")}</div>
       ${sc && hasImg(`bond_${sc[1]}.webp`) ? `<img class="hprop p-${sc[1]}" src="pets/bond_${sc[1]}.webp${pv()}" alt="">` : ""}
       ${Y && Y.friend && nowD().getMonth() !== 10 ? `<img class="hyeti" src="pets/yeti_freund.webp${pv()}" alt="Frost-Yeti">` : ""}
+      ${(yg => yg && nowD().getMonth() === 1 && nowD().getFullYear() === yg + 1 ? `<button class="hyletter" onclick="yetiLetter(${yg})" title="Ein Brief vom Frost-Yeti">${fxImg("gift_zettel") || "💌"}</button>` : "")(yetiGoneYear())}
       ${trip ? `<span class="hnote">${hasImg("gift_zettel.webp") ? fxImg("gift_zettel") : fxImg("bond_postkarte")}<small>Sind ${esc(TRIP_BY_ID[trip.item][2])} – zurück um ${new Date((trip.at + TRIP_HOURS*3600)*1000).toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}</small></span>`
         : `<div class="hpets">${petFig({...me}, {scale:.62})}${pp && pp.stage ? petFig({...pp}, {scale:.62}) : ""}</div>${gift ? `<span class="hgift">${giftIcon(gift.item)}</span>` : ""}`}</div>
     ${pb ? `<div class="bondbar"><div class="bl"><span class="pill lv">Stufe ${pb.lvl + 1} von 8</span><b>${esc(pb.name)}</b><span class="sp"></span><small>${esc(petName(me))} &amp; ${esc(pn)}</small></div>
@@ -4485,7 +4509,8 @@ const PET_ACC = {schleife:["Schleife","🎀"], headset:["Gaming-Headset","🎧"]
   kuerbis:["Kürbis-Hütchen","🎃"], wikinger:["Wikingerhelm","🪖"], party:["Partyhütchen","🎉"], halo:["Heiligenschein","💫"], diadem:["Kristall-Diadem","💎"], kapitaen:["Kapitänsmütze","⚓"],
   herzreif:["Herz-Haarreif","💗"], hasenohren:["Hasenohren","🐰"], sonnenhut:["Sonnenhut","👒"],
   schal:["Ringelschal","🧣"], hexenhut:["Hexenhut","🧙"], geweih:["Rentier-Geweih","🦌"], ohrenschuetzer:["Ohrenschützer","🎧"], wichtel:["Wichtelmütze","🧝"],
-  lichterkette:["Lichterkette","✨"], sternkrone:["Schneestern-Krone","❄️"], zuckerstange:["Zuckerstange","🍭"], silvester:["Silvester-Brille","🎆"]};
+  lichterkette:["Lichterkette","✨"], sternkrone:["Schneestern-Krone","❄️"], zuckerstange:["Zuckerstange","🍭"], silvester:["Silvester-Brille","🎆"],
+  yetimuetze:["Yeti-Mütze","❄️"]};
 const PET_HAB = {lichtung:"Lichtung", sterne:"Sternenhimmel", strand:"Strand", zimmer:"Gaming-Zimmer", vulkan:"Vulkan", winter:"Winterwald", kristall:"Kristallhöhle", riff:"Unterwasser-Riff",
   weihnachtsstube:"Weihnachtsstube", silvester:"Silvester-Dach", wunschbaum:"Wunschbaum"};
 // Kopf (x, Oberkante, Augen) in Prozent – aus den Bildern ermittelt
@@ -4503,10 +4528,12 @@ const petSrc = (sp, stage) => `pets/${sp}_${stage ? stage : "ei"}.webp${pv()}`;
 const ACC_FIT = {krone:[30,"hat"], zauberhut:[36,"hat"], muetze:[32,"hat"], pirat:[40,"hat"], weihnacht:[36,"hat",4], kuerbis:[30,"hat"], wikinger:[34,"hat"],
   party:[22,"hat"], kapitaen:[36,"hat"], diadem:[30,"hat"], blumen:[34,"hat"], headset:[54,"head"], halo:[34,"halo"], schleife:[22,"hat"], brille:[30,"eyes"], herz:[30,"neck"],
   herzreif:[32,"hat"], hasenohren:[34,"hat"], sonnenhut:[42,"hat"],
-  schal:[34,"neck"], geweih:[38,"hat"], ohrenschuetzer:[48,"head"], wichtel:[36,"hat"], lichterkette:[42,"neck"], sternkrone:[32,"hat"], zuckerstange:[24,"side"], silvester:[30,"eyes"], hexenhut:[40,"hat"]};
+  schal:[34,"neck"], geweih:[38,"hat"], ohrenschuetzer:[48,"head"], wichtel:[36,"hat"], lichterkette:[42,"neck"], sternkrone:[32,"hat"], yetimuetze:[36,"hat"], zuckerstange:[24,"side"], silvester:[30,"eyes"], hexenhut:[40,"hat"]};
 // Accessoires, die auf einer Hilfs-Kugel gemalt wurden (6.12.): Lage der Kugel im Bild [Mitte x %, Mitte y %, Durchmesser %].
 // Die Kugel wird genau auf den Kopf des Begleiters gelegt – dadurch sitzen Haarreif & Co. richtig herum und in der richtigen Größe.
-const ACC_BALL = {"diadem":[52.7,106.4,104.1],"blumen":[49.3,75.7,68.0],"headset":[45.4,70.1,63.1],"herzreif":[53.1,92.9,89.8],"hasenohren":[50.8,97.6,76.0],"ohrenschuetzer":[46.7,66.9,59.2],"geweih":[50.0,87.1,78.2],"sternkrone":[52.2,106.3,95.4],"schal":[50.5,-31.8,96.4],"herz":[52.7,-17.5,141.4],"kapitaen":[47.8,94.0,73.2],"schleife":[47.4,112.2,100.8],"halo":[50.1,118.0,87.4],"sonnenhut":[48.7,71.5,55.6],"wichtel":[39.6,85.6,68.1],"hexenhut":[49.5,83.7,56.0],"brille":[52.5,50.7,75.2],"silvester":[53.5,54.4,75.6],"krone":[41.1,151.8,149.9],"zauberhut":[48.4,86.4,59.4],"muetze":[48.1,94.5,77.9],"pirat":[47.2,88.8,62.6],"weihnacht":[39.6,77.1,62.5],"kuerbis":[39.7,151.6,142.1],"wikinger":[45.3,90.7,79.0],"party":[46.1,144.5,122.3]};
+// Überraschungs-Geschenke: erst in der Sammlung sichtbar, wenn man sie hat (sonst verrät der Name den Advent-Yeti)
+const ACC_SURPRISE = ["yetimuetze"];
+const ACC_BALL = {"yetimuetze":[42.1,73.6,59.1],"diadem":[52.7,106.4,104.1],"blumen":[49.3,75.7,68.0],"headset":[45.4,70.1,63.1],"herzreif":[53.1,92.9,89.8],"hasenohren":[50.8,97.6,76.0],"ohrenschuetzer":[46.7,66.9,59.2],"geweih":[50.0,87.1,78.2],"sternkrone":[52.2,106.3,95.4],"schal":[50.5,-31.8,96.4],"herz":[52.7,-17.5,141.4],"kapitaen":[47.8,94.0,73.2],"schleife":[47.4,112.2,100.8],"halo":[50.1,118.0,87.4],"sonnenhut":[48.7,71.5,55.6],"wichtel":[39.6,85.6,68.1],"hexenhut":[49.5,83.7,56.0],"brille":[52.5,50.7,75.2],"silvester":[53.5,54.4,75.6],"krone":[41.1,151.8,149.9],"zauberhut":[48.4,86.4,59.4],"muetze":[48.1,94.5,77.9],"pirat":[47.2,88.8,62.6],"weihnacht":[39.6,77.1,62.5],"kuerbis":[39.7,151.6,142.1],"wikinger":[45.3,90.7,79.0],"party":[46.1,144.5,122.3]};
 // Feinschliff aus dem Sitz-Editor, kommt aus acc_sitz.json (wird mit den Updates an Gina verteilt)
 let ACC_USER = {};
 fetch("acc_sitz.json", {cache:"no-cache"}).then(r => r.ok ? r.json() : {}).then(j => { ACC_USER = j || {}; try { if (S.data) quietRoute(); } catch(e){} }).catch(()=>{});
@@ -4678,6 +4705,8 @@ function localRewards(T = todayIso()){
     if (!list.includes(val) && d <= T && d >= st0){ list.push(val); out.push(val); (P.loot = P.loot || []).push({kind, val, why, d, pending:1}); } };
   for (const sy of [+y - 1, +y]){ give("acc", "silvester", `Silvester ${sy}`, `${sy}-12-31`); give("hab", "silvester", `Silvester ${sy}`, `${sy}-12-31`); }
   const bd = String(((S.data.dates||{}).me) || ""); if (/^\d\d-\d\d$/.test(bd)) give("acc", "party", `Geburtstag ${y}`, `${y}-${bd}`);
+  // Abschiedsgeschenk vom Frost-Yeti am 1.2. nach jedem Advent, bei dem du mitgemacht hast (wie im Server)
+  if (hasImg("acc_yetimuetze.webp")) [...new Set(Object.keys(o).map(k => +k.slice(0, 4)))].forEach(ay => give("acc", "yetimuetze", "Abschiedsgeschenk vom Frost-Yeti", `${ay + 1}-02-01`));
   P.pending = [...new Set([...(P.pending||[]), ...out])];
   return out;
 }
@@ -4894,10 +4923,10 @@ function renderPet(){
       <p class="help" style="margin:8px 0 0">Neue Aufgaben jeden Montag. Kein Muss – wer sie schafft, bekommt einen Schub.${pa ? ` Die Aufgabe zu zweit gibt euch beiden +120. 🏃 Staffelstab: Legt ${esc(pa.name)} innerhalb von 2 Std los, nachdem du aufgehört hast (oder umgekehrt), gibt's +40.` : ""}</p></section>`;
   // Sammlung
   const U = P.unlocked || {acc:[], hab:["lichtung"], theme:[]};
-  h += `<section data-part="samm" class="card s12 x6 reveal"><h3>🎒 Sammlung <span class="h3s">${(U.acc||[]).length} / ${Object.keys(PET_ACC).length} Accessoires</span></h3>
+  h += `<section data-part="samm" class="card s12 x6 reveal"><h3>🎒 Sammlung <span class="h3s">${(U.acc||[]).length} / ${Object.keys(PET_ACC).filter(k => !ACC_SURPRISE.includes(k) || (U.acc||[]).includes(k)).length} Accessoires</span></h3>
     <div class="secttl">Accessoires ${p.stage ? "" : "<span style='text-transform:none;letter-spacing:0'>(nach dem Schlüpfen)</span>"}</div>
     ${p.stage ? `<div class="accprev"><div id="accPrev">${petFig(p, {scale:1, nofest:1})}</div><small id="accPrevT">Fahr über ein Accessoire für eine Vorschau</small></div>` : ""}
-    <div class="coll">${Object.entries(PET_ACC).map(([k,[n]])=>{ const has = (U.acc||[]).includes(k);
+    <div class="coll">${Object.entries(PET_ACC).filter(([k]) => !ACC_SURPRISE.includes(k) || (U.acc||[]).includes(k)).map(([k,[n]])=>{ const has = (U.acc||[]).includes(k);
       const pend = (P.pending||[]).includes(k);
       return `<button class="ci ${has?"":"lock"} ${pend?"pend":""} ${p.acc===k||p.acc2===k?"on":""}" ${has && p.stage?`onclick="setPetAcc('${p.id}','${k}')" onmouseenter="accPreview('${k}')" onmouseleave="accPreview()" onfocus="accPreview('${k}')"`:""} title="${esc(n)}"><span class="${hasImg(`acc_${k}.webp`)&&has?"img":""}">${has?accIcon(k):"🔒"}</span><small>${esc(n)}</small>${pend?`<i class="pnew">neu</i>`:""}</button>`; }).join("")}</div>
     ${(P.pending||[]).length ? `<p class="help">✨ Neu: ${(P.pending).map(a=>esc((PET_ACC[a]||PET_HAB[a]&&[PET_HAB[a]]||[a])[0])).join(", ")} – kannst du sofort anziehen. Wird beim nächsten PC-Abgleich fest gespeichert.</p>` : ""}

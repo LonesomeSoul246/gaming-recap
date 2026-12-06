@@ -2538,7 +2538,8 @@ PET_ACC = {"schleife": "Schleife", "headset": "Gaming-Headset", "brille": "Sonne
            "diadem": "Kristall-Diadem", "kapitaen": "Kapitänsmütze",
            "herzreif": "Herz-Haarreif", "hasenohren": "Hasenohren", "sonnenhut": "Sonnenhut", "hexenhut": "Hexenhut",
            "schal": "Ringelschal", "geweih": "Rentier-Geweih", "ohrenschuetzer": "Ohrenschützer", "wichtel": "Wichtelmütze",
-           "lichterkette": "Lichterkette", "sternkrone": "Schneestern-Krone", "zuckerstange": "Zuckerstange", "silvester": "Silvester-Brille"}
+           "lichterkette": "Lichterkette", "sternkrone": "Schneestern-Krone", "zuckerstange": "Zuckerstange", "silvester": "Silvester-Brille",
+           "yetimuetze": "Yeti-Mütze"}
 PET_HAB = {"lichtung": "Lichtung", "sterne": "Sternenhimmel", "strand": "Strand", "zimmer": "Gaming-Zimmer", "vulkan": "Vulkan",
            "winter": "Winterwald", "kristall": "Kristallhöhle", "riff": "Unterwasser-Riff",
            "weihnachtsstube": "Weihnachtsstube", "silvester": "Silvester-Dach", "wunschbaum": "Wunschbaum"}
@@ -3062,6 +3063,11 @@ def pet_state(cfg, force=False):
         r = ADVENT_REWARDS.get(int(k[8:10]))
         if r and k <= T:
             give(r[0], r[1], f"Adventskalender, {int(k[8:10])}. Türchen", k)
+    # Abschiedsgeschenk vom Frost-Yeti: am 1.2. nach jedem Advent, bei dem mitgemacht wurde (Marvin 6.12.)
+    if os.path.exists(os.path.join(WEB_DIR, "pets", "acc_yetimuetze.webp")):
+        for ay in sorted({k[:4] for k in ((kv_get("advent", {}) or {}).get("o") or {})}):
+            if f"{int(ay) + 1}-02-01" <= T:
+                give("acc", "yetimuetze", "Abschiedsgeschenk vom Frost-Yeti", f"{int(ay) + 1}-02-01")
     for y in range(start.year, today.year + 1):
         if f"{y}-12-31" <= T and f"{y}-12-31" >= start.isoformat():
             give("acc", "silvester", f"Silvester {y}", f"{y}-12-31")
