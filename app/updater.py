@@ -98,7 +98,22 @@ def check(update_url, base, version):
         raise ValueError("Update-Liste ungültig")
     local = program_files(base)
     changed = [rel for rel, h in files.items() if sha(local.get(rel, b"")) != h]
+    if changed and newest_applied(base) > int(man.get("at") or 0):
+        return man, []   # kein Rückschritt: eine ältere Veröffentlichung überschreibt nie eine neuere
     return man, changed
+
+
+def _state_path(base):
+    return os.path.join(base, "update_stand.json")   # liegt neben dem Programm, wird nie veröffentlicht
+
+
+def newest_applied(base):
+    """Zeitstempel der zuletzt eingespielten Veröffentlichung (0, wenn unbekannt)."""
+    try:
+        with open(_state_path(base), encoding="utf-8") as f:
+            return int(json.load(f).get("at") or 0)
+    except (OSError, ValueError):
+        return 0
 
 
 def apply(update_url, base, data_dir, man, changed):
@@ -129,6 +144,12 @@ def apply(update_url, base, data_dir, man, changed):
         with open(tmp, "wb") as f:
             f.write(b)
         os.replace(tmp, p)
+    try:
+        os.makedirs(os.path.dirname(_state_path(base)), exist_ok=True)
+        with open(_state_path(base), "w", encoding="utf-8") as f:
+            json.dump({"at": int(man.get("at") or 0), "release": man.get("release")}, f)
+    except OSError:
+        pass
     return backup
 
 
