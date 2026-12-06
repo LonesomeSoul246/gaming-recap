@@ -82,7 +82,7 @@ WEB_DIR = os.path.join(BASE, "web")
 EXT_SRC = os.path.join(BASE, "playnite-erweiterung", "GamingRecapExport")
 PORT = 8765
 STATIC = {"/sw.js": "sw.js", "/manifest.webmanifest": "manifest.webmanifest", "/icon-192.png": "icon-192.png",
-          "/icon-512.png": "icon-512.png", "/apple-touch-icon.png": "apple-touch-icon.png"}
+          "/icon-512.png": "icon-512.png", "/apple-touch-icon.png": "apple-touch-icon.png", "/acc_sitz.json": "acc_sitz.json"}
 
 DEFAULT_CONFIG = {
     "steam_api_key": "", "steam_id": "", "psn_npsso": "", "xbox_api_key": "",
@@ -4739,9 +4739,37 @@ def sync_async():
 
 # ================================================================ Cloud
 
+ACC_SITZ_PATH = os.path.join(WEB_DIR, "acc_sitz.json")
+
+
+def acc_sitz_set(key, acc, val):
+    """Feinschliff eines Accessoires an einem Begleiter-Bild speichern: val = [dx, dy, Größe, Drehung] oder None = zurücksetzen."""
+    key, acc = str(key or "")[:40], str(acc or "")[:40]
+    if not re.fullmatch(r"[a-z]+_[123]b?", key) or acc not in PET_ACC:
+        return {"ok": False, "error": "ungültig"}
+    try:
+        with open(ACC_SITZ_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        data = {}
+    if val is None:
+        (data.get(key) or {}).pop(acc, None)
+        if key in data and not data[key]:
+            data.pop(key)
+    else:
+        try:
+            dx, dy, sc, rot = [float(x) for x in list(val)[:4]]
+        except Exception:
+            return {"ok": False, "error": "ungültig"}
+        data.setdefault(key, {})[acc] = [round(max(-60, min(60, dx)), 1), round(max(-60, min(60, dy)), 1),
+                                         round(max(.3, min(3, sc)), 3), round(max(-90, min(90, rot)), 1)]
+    write_json(ACC_SITZ_PATH, data)
+    return {"ok": True, "n": sum(len(v) for v in data.values())}
+
+
 def app_files():
     files = {".nojekyll": b""}
-    for name in ("index.html", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png"):
+    for name in ("index.html", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "acc_sitz.json"):
         p = os.path.join(WEB_DIR, name)
         if os.path.exists(p):
             with open(p, "rb") as f:
@@ -5523,6 +5551,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"autostart": set_autostart(bool(body.get("on")))})
             except Exception as e:
                 return self._send(500, {"error": err_text(e)})
+        if path == "/api/accsitz":   # Sitz-Editor: nur am PC, der die Updates verteilt (Marvin) – gilt danach für alle
+            if not self._local() or not load_config().get("publish_updates"):
+                return self._send(403, {"error": "Nur am PC von Marvin"})
+            return self._send(200, acc_sitz_set(body.get("key"), body.get("acc"), body.get("val")))
         if path == "/api/clientlog":   # Fehler-Wächter: Fehler aus der App (PC-Browser oder Handy im WLAN)
             _clientlog["n"] = _clientlog["n"] + 1 if time.time() - _clientlog["t"] < 3600 else 1
             if _clientlog["n"] == 1:

@@ -48,6 +48,7 @@ def program_files(base):
     out = {}
     pd = os.path.join(base, "web", "pets")   # alle Begleiter-/Boss-/Accessoire-Bilder, auch später hinzugekommene
     extra = [f"web/pets/{n}" for n in sorted(os.listdir(pd)) if n.endswith(".webp")] if os.path.isdir(pd) else []
+    extra.append("web/acc_sitz.json")   # Sitz der Accessoires (Editor, 6.12.)
     for rel in list(dict.fromkeys(PROGRAM_FILES + extra)):
         p = os.path.join(base, *rel.split("/"))
         if os.path.isfile(p):

@@ -1226,7 +1226,7 @@ body::after{content:"";position:fixed;right:-15vw;bottom:-25vh;width:60vw;height
 @keyframes bubble{to{background-position:0 -60px,0 -40px,0 -70px}}
 .pacc.img img,.ci span.img img,.bicon.img img{width:100%;height:100%;object-fit:contain}
 .pwrap>.pimg{position:relative;z-index:1}.pwrap>.pacc{z-index:2}.pwrap>.pacc.back{z-index:0;filter:none}
-.pacc.img{width:30cqw;height:30cqw}.accprev{display:flex;align-items:center;gap:14px;margin:4px 0 10px}.accprev>div{width:110px;height:110px;display:flex;align-items:flex-end;justify-content:center;background:var(--panel2);border-radius:16px;overflow:hidden}.accprev .pwrap{width:100px;margin:0;animation:none}.accprev small{color:var(--muted);font-size:13px}@media(hover:none){.accprev{display:none}}.pacc.k-side{z-index:3}.pacc.k-neck{z-index:2}
+.pacc.img{width:30cqw;height:30cqw}.aestage{width:min(420px,100%);aspect-ratio:1;margin:0 auto;background:var(--panel2);border-radius:18px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;touch-action:none;cursor:grab}.aestage .pwrap{width:100%;animation:none!important;--s:1!important}.aeacc{display:flex;flex-wrap:wrap;gap:4px}.aeacc .chip{padding:3px;width:42px;height:42px}.aeacc .chip img{width:100%;height:100%;object-fit:contain}.aeacc .chip.set{box-shadow:inset 0 0 0 2px var(--green,#4ade80)}.aectl{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.aectl label{display:flex;gap:6px;align-items:center;font-size:13px}.accprev{display:flex;align-items:center;gap:14px;margin:4px 0 10px}.accprev>div{width:110px;height:110px;display:flex;align-items:flex-end;justify-content:center;background:var(--panel2);border-radius:16px;overflow:hidden}.accprev .pwrap{width:100px;margin:0;animation:none}.accprev small{color:var(--muted);font-size:13px}@media(hover:none){.accprev{display:none}}.pacc.k-side{z-index:3}.pacc.k-neck{z-index:2}
 .ci span.img{width:30px;height:30px}
 .bicon.img{padding:2px}.bicon img{display:block}
 .pimg.sil{filter:brightness(0) invert(.75) opacity(.18)}
@@ -2280,7 +2280,8 @@ const CHANGELOG = [{v:"2026-12-06", top:[
     ["Neue Accessoires: Hüte, Haarreifen, Schal und Kette sitzen jetzt richtig auf den Begleitern – der Schal liegt sogar hinten um den Hals", "#/begleiter"],
     ["Koppla hat zwei Köpfe – jetzt trägt auch jeder Kopf sein eigenes Accessoire", "#/begleiter"],
     ["Kopfhörer und Ohrenschützer sitzen jetzt an den Ohren statt im Gesicht, neue Wichtelmütze", "#/begleiter"],
-    ["Hüte und Schmuck bei allen 20 Begleitern auf allen Stufen einzeln eingestellt", "#/begleiter"]], groups:[]},
+    ["Hüte und Schmuck bei allen 20 Begleitern auf allen Stufen einzeln eingestellt", "#/begleiter"],
+    ["Haarreifen, Krönchen, Kopfhörer & Co. neu gezeichnet – sitzen jetzt richtig herum auf dem Kopf", "#/begleiter"]], groups:[]},
   {v:"2026-12-05", top:[
     ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
     ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
@@ -4469,6 +4470,12 @@ const ACC_FIT = {krone:[30,"hat"], zauberhut:[36,"hat"], muetze:[32,"hat"], pira
   party:[22,"hat"], kapitaen:[36,"hat"], diadem:[30,"hat"], blumen:[34,"hat"], headset:[54,"head"], halo:[34,"halo"], schleife:[22,"hat"], brille:[30,"eyes"], herz:[30,"neck"],
   herzreif:[32,"hat"], hasenohren:[34,"hat"], sonnenhut:[42,"hat"],
   schal:[34,"neck"], geweih:[38,"hat"], ohrenschuetzer:[48,"head"], wichtel:[36,"hat"], lichterkette:[42,"neck"], sternkrone:[32,"hat"], zuckerstange:[24,"side"], silvester:[30,"eyes"], hexenhut:[40,"hat"]};
+// Accessoires, die auf einer Hilfs-Kugel gemalt wurden (6.12.): Lage der Kugel im Bild [Mitte x %, Mitte y %, Durchmesser %].
+// Die Kugel wird genau auf den Kopf des Begleiters gelegt – dadurch sitzen Haarreif & Co. richtig herum und in der richtigen Größe.
+const ACC_BALL = {"diadem":[52.7,106.4,104.1],"blumen":[49.3,75.7,68.0],"headset":[45.4,70.1,63.1],"herzreif":[53.1,92.9,89.8],"hasenohren":[50.8,97.6,76.0],"ohrenschuetzer":[46.7,66.9,59.2],"geweih":[50.0,87.1,78.2],"sternkrone":[52.2,106.3,95.4]};
+// Feinschliff aus dem Sitz-Editor, kommt aus acc_sitz.json (wird mit den Updates an Gina verteilt)
+let ACC_USER = {};
+fetch("acc_sitz.json", {cache:"no-cache"}).then(r => r.ok ? r.json() : {}).then(j => { ACC_USER = j || {}; try { if (S.data) quietRoute(); } catch(e){} }).catch(()=>{});
 // Zweiter Kopf (Koppla hat zwei Köpfe): bekommt dasselbe Accessoire
 const PET_HEAD2 = {"koppla":[[67,57,72,32],[68,58,72,30],[60,70,77,22]]};
 // Feinkorrektur je Begleiter-Bild und Sitz: [x, y] in Prozentpunkten
@@ -4500,7 +4507,17 @@ function petFig(p, opts={}){
       const fh = Math.max(8, head[2] - head[1]), chin = head[2] + fh * .68, adj = (ACC_ADJ[`${p.sp}_${p.stage}${hi?'b':''}`]||{})[kind] || [0,0];
       const pos = {hat:[head[0], head[1] + 7 + dy, "-50%,-93%"], head:[head[0], head[1] + fh * .5, "-50%,-62%"], halo:[head[0], head[1] - 6, "-50%,-50%"],
         eyes:[head[0], head[2], "-50%,-50%"], neck:[head[0], chin, "-50%,-30%"], side:[head[0] + (head[3]||40) * .62, head[2] + fh * .35, "-50%,-50%"]}[kind];
-      const sty = `left:${pos[0] + adj[0]}%;top:${pos[1] + adj[1]}%;width:${w}cqw;height:${w}cqw;transform:translate(${pos[2]})`;
+      let L = pos[0] + adj[0], T = pos[1] + adj[1], Wd = w, tr = pos[2];
+      const B = ACC_BALL[a];
+      if (B){   // Kugel = Kopf: Größe aus der Kopfbreite, Kugelmitte auf die Kopfmitte
+        const D = (head[3]||40) * 1.05; Wd = D / (B[2] / 100); const cy = head[1] + D * .5;
+        L = head[0] + (50 - B[0]) / 100 * Wd + adj[0]; T = cy + (50 - B[1]) / 100 * Wd + adj[1]; tr = "-50%,-50%";
+      }
+      // Feinschliff aus dem Sitz-Editor (nur Marvin stellt ein, gilt für alle): [dx, dy, Größe, Drehung]
+      const U = ((ACC_USER[`${p.sp}_${p.stage}${hi?"b":""}`]||{})[a]) || null;
+      let rot = 0; if (U){ L += U[0]; T += U[1]; Wd *= (U[2] || 1); rot = U[3] || 0; }
+      const org = tr.split(",").map(x => x.replace("-", "")).join(" ");
+      const sty = `left:${L.toFixed(1)}%;top:${T.toFixed(1)}%;width:${Wd.toFixed(1)}cqw;height:${Wd.toFixed(1)}cqw;transform-origin:${org};transform:translate(${tr})${rot ? ` rotate(${rot}deg)` : ""}`;
       // Zweiteiliger Schmuck (Schal, Kette …): das Stück hinter dem Hals liegt HINTER dem Begleiter
       if (hasImg(`acc_${a}_hinten.webp`)) back += `<span class="pacc img back k-${kind}" style="${sty}"><img src="pets/acc_${a}_hinten.webp" alt=""></span>`;
       acc += `<span class="pacc img k-${kind}" style="${sty}"><img src="pets/acc_${a}.webp" alt=""></span>`;
@@ -4818,7 +4835,7 @@ function renderPet(){
     <section class="card s12 ${pt==="kampf"?"x8":""} reveal pethero">
       ${moodBubble(p)}${petStage(p, true, visit ? `<div class="pvisit">${petFig({...pa.pet}, {scale:.5})}<small>${esc(pa.name)}s ${esc(pa.pet.nick || pa.pet.stage_name)} ist zu Besuch</small></div>` : "")}
       ${g.xp ? `<div class="gainf">+${num(g.xp)} Erfahrung</div>` : ""}
-      <div class="pinfo"><div><b class="pname">${esc(petName(p))} <button class="ibtn tiny" onclick="renamePet('${p.id}')" title="Umbenennen">✏️</button></b>
+      <div class="pinfo"><div><b class="pname">${esc(petName(p))} <button class="ibtn tiny" onclick="renamePet('${p.id}')" title="Umbenennen">✏️</button>${LOCAL ? `<button class="ibtn tiny" onclick="accEditor()" title="Sitz der Accessoires einstellen">🎯</button>` : ""}</b>
         <span class="help">${esc(I.name)} · ${p.stage ? `${esc(p.stage_name)} · Stufe ${p.stage} von 3 · ${esc(petTrait(p)[0])}` : "Ei"}${p.shiny ? " · ✨ schillernd" : ""}${p.imprint ? ` · 🎮 geprägt von ${esc(p.imprint)}` : ""}${p.stars ? ` · ${"⭐".repeat(p.stars)}` : ""}${p.next_star ? ` · nächster Stern ab Level ${p.next_star}` : ""}</span>${p.stage ? `<button class="btn ghost small" style="margin-top:8px" onclick="openPetProfile()">Charakter &amp; Freunde</button>` : ""}</div>
         ${p.next_name ? `<div class="pnext" title="Nächste Form"><div class="pnfig">${petFig({...p, stage: Math.min(3, p.stage+1), acc:null}, {sil:true, scale:.95})}</div><small>${p.stage ? `ab Lvl ${p.next_stage}` : "schlüpft bald"}</small></div>` : ""}
         <div class="plv"><small>${p.stage ? "Level" : "Schlüpft in"}</small><b>${p.stage ? p.lvl : `${p.hatch_need - p.hatch} T`}</b></div></div>
@@ -6689,6 +6706,73 @@ async function rundgangPc(force){
   try { await post("/api/rundgang", {runs: res}); } catch(e){}
   return res;
 }
+// ===== Sitz-Editor (6.12.): nur Marvin am PC. Verschieben (ziehen), Größe, Drehung → acc_sitz.json, gilt für alle =====
+const AE = {sp:null, st:1, a:"weihnacht", hi:0, v:[0,0,1,0], dirty:false};
+const aeKey = () => `${AE.sp}_${AE.st}${AE.hi ? "b" : ""}`;
+const aeNeck = a => (ACC_FIT[a]||[0,"hat"])[1] === "neck";
+window.accEditor = async () => {
+  try { const u = await fetch("/api/update").then(r=>r.json()); if (!u.publisher){ toast("Den Sitz stellt nur Marvin an seinem PC ein"); return; } } catch(e){ toast("Nur am PC"); return; }
+  const p = petActive(); AE.sp = AE.sp || (p && p.sp) || Object.keys(PET_INFO)[0]; AE.st = AE.st || Math.max(1, (p && p.stage) || 1);
+  aeLoad(); aeDraw(); if (!$("#info").open) $("#info").showModal();
+};
+function aeLoad(){ const u = (ACC_USER[aeKey()]||{})[AE.a]; AE.v = u ? [...u] : [0,0,1,0]; AE.dirty = false; }
+function aeFig(){
+  const q = {sp:AE.sp, stage:AE.st, lvl:[0,5,15,30][AE.st]}; q[aeNeck(AE.a) ? "acc2" : "acc"] = AE.a;
+  const keep = ACC_USER[aeKey()]; ACC_USER[aeKey()] = {...(keep||{}), [AE.a]: AE.v};
+  try { return petFig(q, {scale:1, nofest:1}); } finally { if (keep) ACC_USER[aeKey()] = keep; else delete ACC_USER[aeKey()]; }
+}
+function aeDraw(){
+  const sps = Object.keys(PET_INFO), accs = Object.keys(PET_ACC).filter(a => hasImg(`acc_${a}.webp`) && ACC_FIT[a]);
+  const done = k => Object.keys(ACC_USER[k]||{}).length;
+  const two = !!(PET_HEAD2[AE.sp]);
+  $("#infoBody").innerHTML = `<button class="ibtn dclose" onclick="aeClose()">✕</button><div class="eyebrow">Sitz einstellen</div>
+    <div class="inl" style="gap:6px;flex-wrap:wrap;margin:6px 0 10px">
+      <button class="btn ghost small" onclick="aeStep(-1)">◀</button>
+      <select onchange="aeSet('sp',this.value)">${sps.map(x=>`<option value="${x}" ${x===AE.sp?"selected":""}>${esc((PET_INFO[x]||{}).name||x)}</option>`).join("")}</select>
+      <button class="btn ghost small" onclick="aeStep(1)">▶</button>
+      ${[1,2,3].map(n=>`<button class="chip ${AE.st===n?"on":""}" onclick="aeSet('st',${n})">Stufe ${n}${done(`${AE.sp}_${n}`)?" ✓":""}</button>`).join("")}
+      ${two ? [0,1].map(n=>`<button class="chip ${AE.hi===n?"on":""}" onclick="aeSet('hi',${n})">Kopf ${n+1}</button>`).join("") : ""}
+    </div>
+    <div class="aeacc">${accs.map(a=>`<button class="chip ${a===AE.a?"on":""} ${(ACC_USER[aeKey()]||{})[a]?"set":""}" onclick="aeSet('a','${a}')" title="${esc((PET_ACC[a]||[a])[0])}"><img src="pets/acc_${a}.webp" alt=""></button>`).join("")}</div>
+    <div id="aeStage" class="aestage">${aeFig()}</div>
+    <p class="help" style="margin:6px 0">Accessoire mit der Maus oder dem Finger ziehen. Feinschliff mit den Pfeilen.</p>
+    <div class="aectl">
+      <label>Größe <input type="range" min="40" max="220" value="${Math.round(AE.v[2]*100)}" oninput="aeVal(2,this.value/100)"></label>
+      <label>Drehung <input type="range" min="-45" max="45" value="${AE.v[3]}" oninput="aeVal(3,+this.value)"></label>
+      <div class="inl" style="gap:4px">${[["←",-.5,0],["→",.5,0],["↑",0,-.5],["↓",0,.5]].map(([t,x,y])=>`<button class="btn ghost small" onclick="aeNudge(${x},${y})">${t}</button>`).join("")}</div>
+    </div>
+    <div class="inl" style="gap:8px;margin-top:10px">
+      <button class="btn small" onclick="aeSave()">✓ Passt so</button>
+      <button class="btn ghost small" onclick="aeReset()">Zurücksetzen</button>
+      <span class="help" id="aeMsg">${Object.values(ACC_USER).reduce((n,o)=>n+Object.keys(o).length,0)} Einstellungen gespeichert</span>
+    </div>`;
+  aeBind();
+}
+function aeRefresh(){ const st = $("#aeStage"); if (st){ st.innerHTML = aeFig(); aeBind(); } }
+function aeBind(){
+  const st = $("#aeStage"); if (!st) return; const wrap = st.querySelector(".pwrap"); if (!wrap) return;
+  let drag = null;
+  st.onpointerdown = e => { drag = {x:e.clientX, y:e.clientY, v0:[...AE.v], w:wrap.getBoundingClientRect().width}; st.setPointerCapture(e.pointerId); e.preventDefault(); };
+  st.onpointermove = e => { if (!drag) return; AE.v[0] = +(drag.v0[0] + (e.clientX - drag.x) / drag.w * 100).toFixed(1); AE.v[1] = +(drag.v0[1] + (e.clientY - drag.y) / drag.w * 100).toFixed(1); AE.dirty = true; aeRefreshFast(); };
+  st.onpointerup = st.onpointercancel = () => { drag = null; };
+}
+let aeRaf = 0;
+function aeRefreshFast(){ if (aeRaf) return; aeRaf = requestAnimationFrame(() => { aeRaf = 0; const st = $("#aeStage"); if (st){ const w = st.querySelector(".pwrap"); const t = document.createElement("div"); t.innerHTML = aeFig(); w.replaceWith(t.firstElementChild); } }); }
+window.aeVal = (i, v) => { AE.v[i] = v; AE.dirty = true; aeRefreshFast(); };
+window.aeNudge = (x, y) => { AE.v[0] = +(AE.v[0] + x).toFixed(1); AE.v[1] = +(AE.v[1] + y).toFixed(1); AE.dirty = true; aeRefresh(); };
+window.aeSet = async (k, v) => { if (AE.dirty && !confirm("Nicht gespeichert – trotzdem wechseln?")) return; AE[k] = k === "st" || k === "hi" ? +v : v; if (k === "sp") AE.hi = 0; aeLoad(); aeDraw(); };
+window.aeStep = d => { const L = Object.keys(PET_INFO); aeSet("sp", L[(L.indexOf(AE.sp) + d + L.length) % L.length]); };
+window.aeSave = async () => {
+  const r = await fetch("/api/accsitz", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({key:aeKey(), acc:AE.a, val:AE.v})}).then(r=>r.json()).catch(()=>({}));
+  if (!r.ok){ toast("Konnte nicht speichern"); return; }
+  ACC_USER[aeKey()] = {...(ACC_USER[aeKey()]||{}), [AE.a]: [...AE.v]}; AE.dirty = false; toast("Gespeichert – gilt jetzt für alle"); aeDraw();
+};
+window.aeReset = async () => {
+  await fetch("/api/accsitz", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({key:aeKey(), acc:AE.a, val:null})}).catch(()=>{});
+  if (ACC_USER[aeKey()]){ delete ACC_USER[aeKey()][AE.a]; if (!Object.keys(ACC_USER[aeKey()]).length) delete ACC_USER[aeKey()]; }
+  aeLoad(); aeDraw();
+};
+window.aeClose = () => { if (AE.dirty && !confirm("Nicht gespeichert – trotzdem schließen?")) return; AE.dirty = false; $("#info").close(); quietRoute(); };
 // Selbsttest nach jedem Update (6.12.): einmal pro neuer Version und Gerät jede Seite unsichtbar aufbauen.
 // Kaputte Seiten melden sich über den Fehler-Wächter sofort (Push), statt dass es erst jemand bemerkt.
 async function updateSmoke(){
