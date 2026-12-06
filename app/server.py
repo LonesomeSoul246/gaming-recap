@@ -5335,6 +5335,10 @@ class Handler(BaseHTTPRequestHandler):
                 with open(fp, "rb") as f:
                     ctype = "application/manifest+json" if fp.endswith(".webmanifest") else mimetypes.guess_type(fp)[0]
                     return self._send(200, f.read(), ctype or "application/octet-stream")
+        if path == "/api/einspiel-check":   # Einspiel-Prüfung (Claude, Phase 1.2): Ampel lesen
+            if not self._local():
+                return self._send(403, {"error": "Nur am PC"})
+            return self._send(200, einspiel_status())
         if path == "/api/data":
             period = urllib.parse.parse_qs(url.query).get("period", ["all"])[0]
             cache = load_cache()
@@ -5564,6 +5568,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {"name": local_backup("manuell")})
             except Exception as e:
                 return self._send(500, {"error": err_text(e)})
+        if path in ("/api/einspiel-check", "/api/einspiel-check/seiten"):   # Prüfsummen → Neustart → Selbstcheck → Seiten
+            if not self._local():
+                return self._send(403, {"error": "Nur am PC"})
+            if path.endswith("/seiten"):
+                return self._send(200, einspiel_seiten(body))
+            if not isinstance(body.get("files"), dict):
+                return self._send(400, {"error": "files fehlt"})
+            return self._send(200, einspiel_start(body["files"], body.get("label") or ""))
         if path in ("/api/restart", "/api/quit"):
             if not self._local():
                 return self._send(403, {"error": "Nur am PC"})
@@ -5721,6 +5733,110 @@ def setup_logging():
         print(f"\n--- Start {time.strftime('%d.%m.%Y %H:%M:%S')} ---")
     except OSError:
         pass
+
+
+SERVER_START = time.time()
+EINSPIEL_PATH = os.path.join(DATA_DIR, "einspiel.json")
+EINSPIEL_SEITEN = [r for r in ("uebersicht", "spiele", "backlog", "statistik", "freunde", "begleiter", "wrapped")]
+_AMPEL = {"grün": 0, "gelb": 1, "rot": 2}
+
+
+def einspiel_files(files):
+    """Prüfsummen der eingespielten Dateien (Phase 1 der Einspiel-Prüfung). files = {Pfad relativ zum Programm: sha256}.
+    Nie in daten/ oder an config.json; Bilder, die nur anders verpackt sind, sind gelb (Pixel in der Sandbox vergleichen)."""
+    out = []
+    for rel, want in sorted((files or {}).items()):
+        rel = str(rel).replace("\\", "/").strip("/")
+        fp = os.path.normpath(os.path.join(BASE, rel))
+        bad_path = (not rel or ".." in rel.split("/") or not fp.startswith(os.path.normpath(BASE) + os.sep)
+                    or rel.split("/")[0] in ("daten", "berichte") or rel.endswith("config.json"))
+        if bad_path:
+            out.append({"f": rel, "s": "rot", "t": "Pfad nicht erlaubt"}); continue
+        if not os.path.isfile(fp):
+            out.append({"f": rel, "s": "rot", "t": "fehlt"}); continue
+        with open(fp, "rb") as f:
+            got = hashlib.sha256(f.read()).hexdigest()
+        if got == str(want).lower():
+            out.append({"f": rel, "s": "grün"})
+        elif rel.lower().endswith((".webp", ".png", ".jpg")):
+            out.append({"f": rel, "s": "gelb", "t": "Bild anders verpackt – Pixel vergleichen"})
+        else:
+            out.append({"f": rel, "s": "rot", "t": "Prüfsumme weicht ab"})
+    return out
+
+
+def einspiel_start(files, label=""):
+    """POST /api/einspiel-check: Prüfsummen prüfen, dann (nur wenn alles passt und kein Spiel läuft) neu starten."""
+    res = einspiel_files(files)
+    worst = max([_AMPEL[r["s"]] for r in res] or [2])
+    st = {"id": hashlib.sha256(f"{time.time()}{label}".encode()).hexdigest()[:10], "label": str(label)[:60],
+          "at": time.time(), "files": res, "n": len(res), "restart": False, "seiten": None}
+    if not res:
+        st["files"] = [{"f": "-", "s": "rot", "t": "keine Dateien angegeben"}]
+    elif worst < 2 and TRACKER.current:
+        st["warte"] = "Spiel läuft – Neustart später"
+    elif worst < 2:
+        st["restart"] = True
+    write_json(EINSPIEL_PATH, st)
+    if st["restart"]:
+        restart_server()
+    return einspiel_status()
+
+
+def einspiel_seiten(body):
+    """Ergebnis aus dem Browser (/?einspiel=<id>): jede Seite einmal aufgebaut."""
+    st = read_json(EINSPIEL_PATH, {}) or {}
+    if not st or body.get("id") != st.get("id"):
+        return {"error": "Unbekannte Prüfung"}
+    ok = [r for r in body.get("ok") or [] if r in EINSPIEL_SEITEN]
+    st["seiten"] = {"at": time.time(), "ok": ok, "bad": [str(r)[:40] for r in body.get("bad") or []][:10],
+                    "err": [w_scrub(str(e), 160) for e in body.get("err") or []][:5]}
+    write_json(EINSPIEL_PATH, st)
+    return einspiel_status()
+
+
+def einspiel_status():
+    """GET /api/einspiel-check: Ampel nach dem schlimmsten Teil. „Nicht geprüft“ ist nie grün."""
+    st = read_json(EINSPIEL_PATH, {}) or {}
+    if not st:
+        return {"ampel": "gelb", "text": "Noch keine Einspiel-Prüfung.", "teile": []}
+    teile = []
+    fs = st.get("files") or []
+    fw = max([_AMPEL[r["s"]] for r in fs] or [2])
+    teile.append({"teil": "Prüfsummen", "s": [k for k, v in _AMPEL.items() if v == fw][0],
+                  "t": f"{sum(r['s'] == 'grün' for r in fs)}/{len(fs)} gleich", "funde": [r for r in fs if r["s"] != "grün"][:20]})
+    if st.get("warte"):
+        teile.append({"teil": "Neustart", "s": "gelb", "t": st["warte"]})
+    elif not st.get("restart"):
+        teile.append({"teil": "Neustart", "s": "rot" if fw == 2 else "gelb", "t": "nicht neu gestartet"})
+    elif SERVER_START > st["at"]:
+        teile.append({"teil": "Neustart", "s": "grün", "t": f"neu gestartet um {time.strftime('%H:%M:%S', time.localtime(SERVER_START))}"})
+    else:
+        teile.append({"teil": "Neustart", "s": "gelb", "t": "Neustart läuft noch"})
+    restarted = teile[-1]["s"] == "grün"
+    if restarted:
+        try:
+            ch = self_check()
+            nok = [c for c in ch if not c["ok"]]
+            teile.append({"teil": "Selbstcheck", "s": "grün" if not nok else "rot", "t": f"{len(ch) - len(nok)}/{len(ch)}",
+                          "funde": [f"{c['area']}: {c['text']}" for c in nok][:10]})
+        except Exception as e:
+            teile.append({"teil": "Selbstcheck", "s": "rot", "t": err_text(e)})
+    else:
+        teile.append({"teil": "Selbstcheck", "s": "gelb", "t": "nicht geprüft (erst nach dem Neustart)"})
+    sv = st.get("seiten")
+    if not sv or sv.get("at", 0) < SERVER_START or not restarted:
+        teile.append({"teil": "Seiten", "s": "gelb", "t": f"nicht geprüft – im Browser /?einspiel={st.get('id')} öffnen"})
+    else:
+        miss = [r for r in EINSPIEL_SEITEN if r not in sv.get("ok", [])]
+        good = not miss and not sv.get("bad") and not sv.get("err")
+        teile.append({"teil": "Seiten", "s": "grün" if good else "rot", "t": f"{len(EINSPIEL_SEITEN) - len(miss)}/{len(EINSPIEL_SEITEN)} aufgebaut",
+                      "funde": (sv.get("bad") or []) + (sv.get("err") or []) + [f"fehlt: {m}" for m in miss if m not in (sv.get("bad") or [])]})
+    worst = max(_AMPEL[t["s"]] for t in teile)
+    ampel = [k for k, v in _AMPEL.items() if v == worst][0]
+    text = {"grün": "Alles grün – fertig.", "gelb": "Noch nicht fertig: " + ", ".join(t["teil"] for t in teile if t["s"] == "gelb"),
+            "rot": "Rot: " + ", ".join(t["teil"] for t in teile if t["s"] == "rot")}[ampel]
+    return {"id": st.get("id"), "label": st.get("label"), "ampel": ampel, "text": text, "teile": teile}
 
 
 def restart_server(stop=False, guard=False):

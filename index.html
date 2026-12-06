@@ -6800,27 +6800,45 @@ function aeKeys(e){
 }
 // Selbsttest nach jedem Update (6.12.): einmal pro neuer Version und Gerät jede Seite unsichtbar aufbauen.
 // Kaputte Seiten melden sich über den Fehler-Wächter sofort (Push), statt dass es erst jemand bemerkt.
+// Jede Seite einmal unsichtbar aufbauen. Liefert {ok:[…], bad:[…], err:[…]} (auch für die Einspiel-Prüfung am PC).
+async function smokeAll(where){
+  const real = $("#view"), ghost = document.createElement("div"), keepCur = window.cur, keepR = S.rendered, keepSk = S._sk, keepQ = S.quiet;
+  ghost.style.cssText = "position:absolute;left:-99999px;top:0;width:390px;visibility:hidden"; real.id = "view_real"; ghost.id = "view"; document.body.appendChild(ghost);
+  const ok = [], bad = [], err = [], onErr = e => err.push(String(e && (e.message || e.reason) || e).slice(0, 160));
+  addEventListener("error", onErr); addEventListener("unhandledrejection", onErr);
+  try {
+    for (const [r] of ROUTES){
+      window.cur = () => r; S.rendered = null; S.quiet = true;
+      try { ({uebersicht:renderOverview, spiele:renderLib, backlog:renderBacklog, statistik:renderStats, freunde:renderFriends, begleiter:renderPet, wrapped:renderWrapped})[r](); ok.push(r); }
+      catch(e){ bad.push(r); wReport("Seite", `${r}: ${e && e.message || e}`, where); }
+      await new Promise(res => setTimeout(res, 30));
+    }
+    await new Promise(res => setTimeout(res, 300));
+  } finally {
+    removeEventListener("error", onErr); removeEventListener("unhandledrejection", onErr);
+    window.cur = keepCur; ghost.remove(); real.id = "view"; S.rendered = keepR; S._sk = keepSk; S.quiet = keepQ;
+  }
+  return {ok, bad, err};
+}
 async function updateSmoke(){
   try {
     const build = CHANGELOG[0].v + "|" + [...document.scripts].reduce((n, x) => n + (x.text || "").length, 0);
     if (store.get("gr_smoke", "") === build || !S.data || document.hidden) return;
     store.set("gr_smoke", build);
-    const real = $("#view"), ghost = document.createElement("div"), keepCur = window.cur, keepR = S.rendered, keepSk = S._sk, keepQ = S.quiet;
-    ghost.style.cssText = "position:absolute;left:-99999px;top:0;width:390px;visibility:hidden"; real.id = "view_real"; ghost.id = "view"; document.body.appendChild(ghost);
-    const bad = [];
-    try {
-      for (const [r] of ROUTES){
-        window.cur = () => r; S.rendered = null; S.quiet = true;
-        try { ({uebersicht:renderOverview, spiele:renderLib, backlog:renderBacklog, statistik:renderStats, freunde:renderFriends, begleiter:renderPet, wrapped:renderWrapped})[r](); }
-        catch(e){ bad.push(r); wReport("Seite", `${r}: ${e && e.message || e}`, "Selbsttest nach Update"); }
-        await new Promise(res => setTimeout(res, 30));
-      }
-    } finally {
-      window.cur = keepCur; ghost.remove(); real.id = "view"; S.rendered = keepR; S._sk = keepSk; S.quiet = keepQ;
-    }
-    return bad;
+    return (await smokeAll("Selbsttest nach Update")).bad;
   } catch(e){}
 }
+// Einspiel-Prüfung (Claude, nach jedem Einspielen): /?einspiel=<id> baut alle Seiten auf und meldet das Ergebnis an den PC.
+if (LOCAL && /[?&]einspiel=/.test(location.search)) setTimeout(async function einspielSeiten(n){
+  n = n || 0;
+  if (!S.data){ if (n < 60) setTimeout(() => einspielSeiten(n + 1), 500); return; }
+  const id = (location.search.match(/einspiel=([a-z0-9]+)/) || [])[1] || "";
+  let r; try { r = await smokeAll("Einspiel-Prüfung"); } catch(e){ r = {ok:[], bad:["alle"], err:[String(e && e.message || e)]}; }
+  try {
+    const res = await fetch("/api/einspiel-check/seiten", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(Object.assign({id}, r))}).then(x => x.json());
+    window.__einspiel = res; toast(`Einspiel-Prüfung: ${res.ampel === "grün" ? "🟢" : res.ampel === "gelb" ? "🟡" : "🔴"} ${res.text || ""}`);
+  } catch(e){ window.__einspiel = {ampel:"rot", text:String(e)}; }
+}, 1500);
 // Einmalig nach einem Update: alle Begleiter-Bilder im Browser-Speicher erneuern (alte hingen bis zu einen Tag fest, 6.12.)
 setTimeout(async () => { try {
   const v = "img-20261206"; if (store.get("gr_imgreload", "") === v || !S.data || !LOCAL) return;
