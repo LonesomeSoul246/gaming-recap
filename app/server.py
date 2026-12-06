@@ -4874,7 +4874,7 @@ def shared_data(cfg, games):
         "status_log": load_status_log(), "goals": kv_get("goals", {}), "goals_updated": kv_updated("goals"),
         "year_overrides": kv_get("year_overrides", {}), "wrapped_archive": kv_get("wrapped", {}), "notpc": kv_get("notpc", {}),
         "tracking_since": first_tracking_day(), "health": health(cfg), "new_games": new_games_seen(),
-        "kv_updated": {k: kv_updated(k) for k in ("goals", "year_overrides", "wrapped", "notpc", "snotes", "covers", "paid", "notify", "critic")},
+        "kv_updated": {k: kv_updated(k) for k in sorted(KV_KEYS)},   # alle Bereiche, die das Handy ändern kann: sonst bleiben sie dort „unterwegs“
         "critic": kv_get("critic", {}),
         "notify": notify_prefs(cfg), "push_ready": bool((cfg.get("push_topic") or "").strip()),
         "covers": kv_get("covers", {}), "paid": kv_get("paid", {}),
