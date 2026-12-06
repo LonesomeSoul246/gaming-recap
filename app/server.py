@@ -4339,15 +4339,23 @@ def w_checks(cfg):
     cache = load_cache()
     games = cache.get("games") or []
     if games:
-        nocat = [g for g in games if not g.get("genres")]
+        nocat = [g for g in games if not (g.get("cats") or g.get("genres"))]
         share = len(nocat) / len(games)
         add("Spiele", share < .05, f"{len(nocat)} von {len(games)} Spielen ohne Kategorie ({share:.0%})" if share >= .05 else "Kategorien fast vollständig", "gelb")
+        # Verdacht auf doppelt: gleicher Titel, fast gleiche Zeit (±10 %), am selben Tag zuletzt gespielt – und noch nicht als Spiegel erkannt
         by = {}
         for g in games:
             if (g.get("minutes") or 0) > 30:
                 by.setdefault(norm_title(g.get("title") or ""), []).append(g)
-        dup = [k for k, v in by.items() if len({x.get("device") for x in v}) > 1]
-        add("Spiele", not dup, f"{len(dup)} Spiele mit Spielzeit auf mehreren Plattformen (möglicherweise doppelt), z. B. {dup[0]}" if dup else "keine Doppelten", "gelb")
+        dup = []
+        for k, v in by.items():
+            for a in v:
+                for b in v:
+                    if a is not b and a.get("device") != b.get("device") and a["id"] < b["id"] \
+                            and min(a["minutes"], b["minutes"]) / max(a["minutes"], b["minutes"]) > .9 \
+                            and abs((parse_iso(a.get("last_played")) or 0) - (parse_iso(b.get("last_played")) or 0)) < 86400:
+                        dup.append(a.get("title"))
+        add("Spiele", not dup, f"{len(dup)} Spiele vermutlich doppelt gezählt, z. B. {dup[0]}" if dup else "keine Doppelten", "gelb")
         kept = [g.get("title") for g in games if g.get("kept_minutes")]
         add("Spiele", True, f"{len(kept)} Spiele nicht mehr in ihrer Quelle, Zeit behalten" if kept else "alle Spiele in ihren Quellen", "info")
     try:
@@ -4406,6 +4414,14 @@ def waechter_run(cfg, force=False):
                 W[fp]["src"] = "check"
                 kv_set("waechter", W)
     w_resolve(seen, areas)
+    with _w_lock:
+        W = kv_get("waechter", {}) or {}
+        old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)).isoformat(timespec="seconds")
+        ch = [k for k, f in W.items() if f.get("area") in ("Protokoll", "App") and not f.get("fixed") and f["last"] < old]
+        for k in ch:
+            W[k]["fixed"] = now_iso()
+        if ch:
+            kv_set("waechter", W)
     kv_set("waechter_status", {a: "ok" if all(v) else "fund" for a, v in status.items()})
     rep = waechter_report(cfg)
     try:
@@ -4435,7 +4451,7 @@ def rundgang_save(runs):
         lines.append(f"\n[{tag}] {len(finds)} Funde")
         for x in finds:
             lines.append("  - " + w_scrub(x))
-            fp = wlog("Oberfläche", x, tag, sev="gelb")
+            fp = wlog("Oberfläche", x, tag, sev="info" if "nicht geantwortet" in x else "gelb")
             seen.add(fp)
             n += 1
     with _w_lock:

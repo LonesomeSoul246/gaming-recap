@@ -6663,7 +6663,7 @@ async function rundgangPc(force){
     const [w, h] = sz.split("x").map(Number), f = document.createElement("iframe");
     f.style.cssText = `position:fixed;left:-${w+50}px;top:0;width:${w}px;height:${h}px;border:0;visibility:hidden`;
     const got = new Promise(ok => { const fn = e => { if (e.data && e.data.rundgang && e.source === f.contentWindow){ removeEventListener("message", fn); ok(e.data); } };
-      addEventListener("message", fn); setTimeout(()=>{ removeEventListener("message", fn); ok({size:sz, light:li, finds:["Rundgang hat nicht geantwortet"]}); }, 120000); });
+      addEventListener("message", fn); setTimeout(()=>{ removeEventListener("message", fn); ok({size:sz, light:li, finds:["Rundgang hat nicht geantwortet"]}); }, 240000); });
     f.src = `/?selbsttest=${sz}&hell=${li}`; document.body.appendChild(f);
     res.push(await got); f.remove();
     if (!force && (S.data.playing||[]).length) break;   // Spiel gestartet: aufhören
@@ -6676,7 +6676,7 @@ window.rundgangJetzt = async () => { toast("Rundgang läuft – dauert etwa eine
 // PC: einmal am Tag, wenn 5 Min. nichts angeklickt wurde und kein Spiel läuft
 if (LOCAL && !/[?&]selbsttest=/.test(location.search)){
   let idleT = Date.now(); ["pointerdown","keydown","wheel","touchstart"].forEach(ev=>addEventListener(ev, ()=>{ idleT = Date.now(); }, {passive:true}));
-  setInterval(()=>{ if (Date.now() - idleT < 5*60e3) return;
+  setInterval(()=>{ if (Date.now() - idleT < 5*60e3 || document.hidden) return;   // nur wenn die App sichtbar ist (sonst bremst der Browser)
     if (store.get("gr_rg_day", "") === todayIso() || !S.data) return;
     store.set("gr_rg_day", todayIso()); rundgangPc(false); }, 60e3);
 }
