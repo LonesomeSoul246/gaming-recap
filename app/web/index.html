@@ -2281,7 +2281,7 @@ const CHANGELOG = [{v:"2026-12-06", top:[
     ["Koppla hat zwei Köpfe – jetzt trägt auch jeder Kopf sein eigenes Accessoire", "#/begleiter"],
     ["Kopfhörer und Ohrenschützer sitzen jetzt an den Ohren statt im Gesicht, neue Wichtelmütze", "#/begleiter"],
     ["Hüte und Schmuck bei allen 20 Begleitern auf allen Stufen einzeln eingestellt", "#/begleiter"],
-    ["Haarreifen, Krönchen, Kopfhörer & Co. neu gezeichnet – sitzen jetzt richtig herum auf dem Kopf", "#/begleiter"]], groups:[]},
+    ["Alle Hüte, Haarreifen, Brillen und Halsschmuck neu gezeichnet – sitzen jetzt richtig herum und in passender Größe", "#/begleiter"]], groups:[]},
   {v:"2026-12-05", top:[
     ["Die Handy-App klappt jetzt auch, wenn der PC aus ist: Türchen, Abstimmen, Antworten und Anziehen gehen sofort", "adv"],
     ["Was du im Adventskalender bekommst, kannst du direkt am Handy anziehen", "#/begleiter"],
@@ -4472,7 +4472,7 @@ const ACC_FIT = {krone:[30,"hat"], zauberhut:[36,"hat"], muetze:[32,"hat"], pira
   schal:[34,"neck"], geweih:[38,"hat"], ohrenschuetzer:[48,"head"], wichtel:[36,"hat"], lichterkette:[42,"neck"], sternkrone:[32,"hat"], zuckerstange:[24,"side"], silvester:[30,"eyes"], hexenhut:[40,"hat"]};
 // Accessoires, die auf einer Hilfs-Kugel gemalt wurden (6.12.): Lage der Kugel im Bild [Mitte x %, Mitte y %, Durchmesser %].
 // Die Kugel wird genau auf den Kopf des Begleiters gelegt – dadurch sitzen Haarreif & Co. richtig herum und in der richtigen Größe.
-const ACC_BALL = {"diadem":[52.7,106.4,104.1],"blumen":[49.3,75.7,68.0],"headset":[45.4,70.1,63.1],"herzreif":[53.1,92.9,89.8],"hasenohren":[50.8,97.6,76.0],"ohrenschuetzer":[46.7,66.9,59.2],"geweih":[50.0,87.1,78.2],"sternkrone":[52.2,106.3,95.4]};
+const ACC_BALL = {"diadem":[52.7,106.4,104.1],"blumen":[49.3,75.7,68.0],"headset":[45.4,70.1,63.1],"herzreif":[53.1,92.9,89.8],"hasenohren":[50.8,97.6,76.0],"ohrenschuetzer":[46.7,66.9,59.2],"geweih":[50.0,87.1,78.2],"sternkrone":[52.2,106.3,95.4],"schal":[50.5,-31.8,96.4],"herz":[52.7,-17.5,141.4],"kapitaen":[52.0,94.0,73.2],"schleife":[52.3,112.2,100.8],"halo":[49.6,118.0,87.4],"sonnenhut":[51.1,71.5,55.6],"wichtel":[60.2,85.6,68.1],"hexenhut":[50.4,83.7,56.0],"brille":[47.3,50.7,75.2],"silvester":[46.3,54.4,75.6],"krone":[41.1,151.8,149.9],"zauberhut":[48.4,86.4,59.4],"muetze":[48.1,94.5,77.9],"pirat":[47.2,88.8,62.6],"weihnacht":[39.6,77.1,62.5],"kuerbis":[39.7,151.6,142.1],"wikinger":[45.3,90.7,79.0],"party":[46.1,144.5,122.3]};
 // Feinschliff aus dem Sitz-Editor, kommt aus acc_sitz.json (wird mit den Updates an Gina verteilt)
 let ACC_USER = {};
 fetch("acc_sitz.json", {cache:"no-cache"}).then(r => r.ok ? r.json() : {}).then(j => { ACC_USER = j || {}; try { if (S.data) quietRoute(); } catch(e){} }).catch(()=>{});
@@ -4510,7 +4510,7 @@ function petFig(p, opts={}){
       let L = pos[0] + adj[0], T = pos[1] + adj[1], Wd = w, tr = pos[2];
       const B = ACC_BALL[a];
       if (B){   // Kugel = Kopf: Größe aus der Kopfbreite, Kugelmitte auf die Kopfmitte
-        const D = (head[3]||40) * 1.05; Wd = D / (B[2] / 100); const cy = head[1] + D * .5;
+        const D = (head[3]||40) * .95; Wd = D / (B[2] / 100); const cy = head[2] - (kind === "neck" ? D * .22 : 0);   // Kugelmitte = Augenhöhe (Hals: Köpfe der Begleiter sind kürzer als die Kugel)
         L = head[0] + (50 - B[0]) / 100 * Wd + adj[0]; T = cy + (50 - B[1]) / 100 * Wd + adj[1]; tr = "-50%,-50%";
       }
       // Feinschliff aus dem Sitz-Editor (nur Marvin stellt ein, gilt für alle): [dx, dy, Größe, Drehung]
@@ -4519,7 +4519,7 @@ function petFig(p, opts={}){
       const org = tr.split(",").map(x => x.replace("-", "")).join(" ");
       const sty = `left:${L.toFixed(1)}%;top:${T.toFixed(1)}%;width:${Wd.toFixed(1)}cqw;height:${Wd.toFixed(1)}cqw;transform-origin:${org};transform:translate(${tr})${rot ? ` rotate(${rot}deg)` : ""}`;
       // Zweiteiliger Schmuck (Schal, Kette …): das Stück hinter dem Hals liegt HINTER dem Begleiter
-      if (hasImg(`acc_${a}_hinten.webp`)) back += `<span class="pacc img back k-${kind}" style="${sty}"><img src="pets/acc_${a}_hinten.webp" alt=""></span>`;
+      if (!B && hasImg(`acc_${a}_hinten.webp`)) back += `<span class="pacc img back k-${kind}" style="${sty}"><img src="pets/acc_${a}_hinten.webp" alt=""></span>`;
       acc += `<span class="pacc img k-${kind}" style="${sty}"><img src="pets/acc_${a}.webp" alt=""></span>`;
     } else {
       const ay = a === "brille" ? head[2] : ["schleife","blumen","herz","halo"].includes(a) ? head[1] + (a==="halo" ? -6 : 2) : head[1] - 3;
