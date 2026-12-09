@@ -27,5 +27,7 @@
   "4369130": 30,
   "4452700": 10
  },
- "status": []
+ "status": [
+  "Steam: HTTP Error 429: Too Many Requests"
+ ]
 }
