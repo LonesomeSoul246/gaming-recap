@@ -10,7 +10,7 @@
   "strangeantiquities"
  ],
  "init": true,
- "last_day": "2026-12-19",
+ "last_day": "2026-12-20",
  "sale_seen": {
   "1030300": 25,
   "1044720": 50,
@@ -76,7 +76,5 @@
   "753640": 50,
   "983870": 30
  },
- "status": [
-  "Steam: HTTP Error 429: Too Many Requests"
- ]
+ "status": []
 }
