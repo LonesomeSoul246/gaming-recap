@@ -1824,8 +1824,8 @@ def apply_remote_edits(payload, batch=None):
     for e in sorted([x for x in items if isinstance(x, dict)], key=lambda x: x.get("ts") or 0):
         if e.get("kind") == "fehler":   # Fehler-Wächter: Fehler, die am Handy aufgetreten sind
             try:
-                wlog(e.get("area") or "Handy-App", e.get("text") or "", e.get("where") or "", device="Handy",
-                     at=dt.datetime.fromtimestamp((e.get("ts") or 0) / 1000, dt.timezone.utc).isoformat(timespec="seconds"))
+                w_app_fehler(e.get("area") or "Handy-App", e.get("text") or "", e.get("where") or "", device="Handy",
+                             at=dt.datetime.fromtimestamp((e.get("ts") or 0) / 1000, dt.timezone.utc).isoformat(timespec="seconds"))
             except Exception:
                 pass
             continue
@@ -3916,6 +3916,7 @@ def fetch_partner(cfg):
             kv_set("partner", data)
             cloud_state["pending"] = True
         partner_state.update(error=None, at=data.get("at"))
+        w_partner_fehler(cfg, data)
         duo_live_alert(cfg, data)
         duo_news_alert(data)
         duo_plan_alert(cfg, data)
@@ -4485,6 +4486,8 @@ def wlog(area, text, where="", device="PC", who="Marvin", sev="gelb", at=None):
             f["who"] = sorted(set(f.get("who", [])) | {who})
             f["dev"] = sorted(set(f.get("dev", [])) | {device})
             f["ver"] = VERSION
+            if W_SEV.get(sev, 1) < W_SEV.get(f.get("sev"), 1):
+                f["sev"] = sev
             f.pop("fixed", None)
         else:
             W[fp] = {"area": area, "text": text, "where": where, "sev": sev if sev in W_SEV else "gelb", "first": now, "last": now,
@@ -4494,6 +4497,37 @@ def wlog(area, text, where="", device="PC", who="Marvin", sev="gelb", at=None):
                 W.pop(k, None)
         kv_set("waechter", W)
     return fp
+
+
+def w_app_fehler(area, text, where="", device="PC", at=None):
+    """Fehler aus der App merken. Kaputte Seite oder Karte = rot und sofort eine Nachricht, egal ob am PC oder am Handy passiert
+    (22.12.: Handy-Fehler standen nur gelb im Bericht, deshalb hat es niemand mitbekommen)."""
+    kaputt = area in ("Seite", "Karte")
+    offen = {k for k, f in (kv_get("waechter", {}) or {}).items() if not f.get("fixed")}
+    fp = wlog(area, text, where, device=device, sev="rot" if kaputt else "gelb", at=at)
+    if kaputt and fp not in offen:
+        try:
+            alert("health", "⚠️ Gaming Recap: Fehler in der App", f"{area}{'' if device == 'PC' else ' am Handy'}: {w_scrub(text, 120)}", "#/einstellungen")
+        except Exception:
+            pass
+    return fp
+
+
+def w_partner_fehler(cfg, data):
+    """Nur auf dem PC, der die Updates verteilt: neue rote Funde des Partners sofort melden, damit sie behoben werden können.
+    Beim allerersten Mal wird nur gemerkt, was schon da ist."""
+    if not cfg.get("publish_updates"):
+        return 0
+    rot = {w_fp(f.get("area") or "", w_scrub(f.get("text")), w_scrub(f.get("where") or "", 120)): f
+           for f in data.get("w") or [] if isinstance(f, dict) and f.get("text") and f.get("sev") == "rot"}
+    alt = kv_get("partner_w_rot", None)
+    if alt is None or set(alt) != set(rot):
+        kv_set("partner_w_rot", sorted(rot))
+    neu = [f for k, f in rot.items() if alt is not None and k not in alt]
+    if neu:
+        alert("health", f"⚠️ Gaming Recap: Fehler bei {data.get('name') or 'Partner'}",
+              f"{w_scrub(neu[0].get('area'), 60)}: {w_scrub(neu[0].get('text'), 120)}" + (f" (+{len(neu) - 1} weitere)" if len(neu) > 1 else ""), "#/einstellungen")
+    return len(neu)
 
 
 def w_resolve(seen_fps, areas):
@@ -5845,15 +5879,7 @@ class Handler(BaseHTTPRequestHandler):
             if _clientlog["n"] == 1:
                 _clientlog["t"] = time.time()
             if _clientlog["n"] <= 60:
-                area = body.get("area") or "App"
-                known = set((kv_get("waechter", {}) or {}).keys())
-                fp = wlog(area, body.get("text") or "", body.get("where") or "", device="PC" if self._local() else "Handy (WLAN)",
-                          sev="rot" if area in ("Seite", "Karte") else "gelb")
-                if area in ("Seite", "Karte") and fp not in known:   # kaputte Seite/Karte: sofort melden, nicht erst im Bericht
-                    try:
-                        alert("health", "⚠️ Gaming Recap: Fehler in der App", f"{area}: {w_scrub(body.get('text') or '', 120)}", "#/einstellungen")
-                    except Exception:
-                        pass
+                w_app_fehler(body.get("area") or "App", body.get("text") or "", body.get("where") or "", device="PC" if self._local() else "Handy (WLAN)")
             return self._send(200, {"ok": True})
         if path == "/api/rundgang":   # Ergebnis des Oberflächen-Rundgangs aus der App
             if not self._local():
