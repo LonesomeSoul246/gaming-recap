@@ -2283,7 +2283,11 @@ async function ntfyPartner(title, message, tags=["video_game"]){
 /* ---------- Was ist neu ---------- */
 // „Was ist neu“: alles vom 22.11.2026 (Update am Morgen + großer Umbau). Antippen springt an die Stelle.
 // „Was ist neu“: alles vom 22.11.2026. Antippen springt an die Stelle.
-const CHANGELOG = [{v:"2026-12-06c", top:[
+const CHANGELOG = [{v:"2026-12-22", top:[
+    ["Die Begleiter-Seite geht wieder: Sie war ausgefallen, sobald euer Band „Beste Freunde“ erreicht hat", "#/begleiter"]],
+  groups:[
+    ["Begleiter", [["Dein Begleiter hat jetzt auf jeder Stufe eures Bandes etwas über seinen Freund zu erzählen", "#/begleiter"]]]]},
+  {v:"2026-12-06c", top:[
     ["Alle Hüte, Haarreifen, Brillen und Halsschmuck neu gezeichnet – sie sitzen jetzt richtig auf den Begleitern, der Schal liegt sogar hinten um den Hals", "#/begleiter"],
     ["Autumo, Frostius, Blossom, Solero, Vexa und Aeru neu gezeichnet – endlich gestochen scharf", "#/begleiter"],
     ["Eure Band-Punkte sind jetzt bei euch beiden gleich: Grüße, Raid-Siege und Überraschungen von euch beiden zählen mit", "#/freunde"],
@@ -4630,7 +4634,7 @@ function petLines(p){
     [`${pn} hat mir heute zugewinkt 👋`, `Ich glaub, ${pn} ist ganz nett.`],
     [`${pn} und ich haben zusammen Steine gesammelt 🪨`, `Wann besuchen wir ${pn} wieder?`],
     [`${pn} hat mir ein Geheimnis erzählt 🤫`, `Mit ${pn} ist es am gemütlichsten 💛`],
-    [`Ohne ${pn} ist es nur halb so schön 💞`, `${pn} und ich sind unzertrennlich!`]][b.lvl]); }
+    [`Ohne ${pn} ist es nur halb so schön 💞`, `${pn} und ich sind unzertrennlich!`]][Math.floor(b.lvl / 2)] || []); }   // 8 Band-Stufen, je zwei teilen sich ein Spruch-Paar
   if (P.today && P.today.rested) L.push("Ausgeruht! Heute gibt's einen kleinen Bonus ✨");
   // Lebendiger: Erinnerungen, Jahreszeit, Tageszeit, Nest, Seltenheit
   if (p.imprint) L.push(`Weißt du noch, ${p.imprint}? Damit hat alles angefangen 🥹`, `Lust auf eine Runde ${p.imprint}? Nur so ein Gedanke … 👀`);
