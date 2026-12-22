@@ -2,6 +2,7 @@
  "free_seen": [
   "1000xresist",
   "breadandfred",
+  "dungeonclawler",
   "firestoneidleclickeronlinerpg",
   "markofthedeep",
   "mytimeatsandrock",
@@ -76,5 +77,7 @@
   "753640": 50,
   "983870": 30
  },
- "status": []
+ "status": [
+  "Steam: HTTP Error 429: Too Many Requests"
+ ]
 }
