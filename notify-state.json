@@ -4,6 +4,7 @@
   "breadandfred",
   "dungeonclawler",
   "firestoneidleclickeronlinerpg",
+  "fortuneseller",
   "markofthedeep",
   "mytimeatsandrock",
   "plateup",
@@ -77,7 +78,5 @@
   "753640": 50,
   "983870": 30
  },
- "status": [
-  "Steam: HTTP Error 429: Too Many Requests"
- ]
+ "status": []
 }
