@@ -1802,9 +1802,10 @@ def self_check(cfg=None):
         add(not eggs_xp, "Begleiter", "Eier ohne Erfahrung" if not eggs_xp else f"Ei mit Erfahrung: {eggs_xp[0]['species']}")
         bad_lv = [p for p in st.get("pets") or [] if p["stage"] and (p["stage"] == 1) != (p["lvl"] < PET_STAGE_LV[0])]
         add(not bad_lv, "Begleiter", "Stufe passt zum Level" if not bad_lv else f"{bad_lv[0]['species']}: Stufe {bad_lv[0]['stage']} bei Level {bad_lv[0]['lvl']}")
-        fast = [b for b in st.get("history") or [] if b["won"] and b["kind"] == "week" and b.get("win_day")
+        # Schnelle Siege sind in Ordnung, wenn die gespielte Zeit sie erklärt (ruhige Wochen davor, dann zwei lange Tage)
+        fast = [b for b in st.get("history") or [] if b["won"] and b["kind"] == "week" and b.get("win_day") and not b.get("proof")
                 and (dt.date.fromisoformat(b["win_day"]) - dt.date.fromisoformat(b["from"])).days < 2 and b["from"] > str(raw.get("epoch") or "")]
-        add(not fast, "Begleiter", "kein Wochen-Boss in unter 2 Tagen" if not fast else f"{len(fast)} Wochen-Bosse zu schnell")
+        add(not fast, "Begleiter", "Wochen-Boss-Siege passen zur Spielzeit" if not fast else f"{len(fast)} Wochen-Boss-Siege ohne passende Spielzeit")
         add(st.get("active") in {p["id"] for p in st.get("pets") or []}, "Begleiter", "aktiver Begleiter vorhanden")
     except Exception as e:
         add(False, "Begleiter", "Berechnung fehlgeschlagen: " + err_text(e))
@@ -2940,13 +2941,13 @@ def pet_state(cfg, force=False):
         cozy = sum(m for gid, m in D["per"].items() if any(w in txt(gid) for w in PET_COZY))
         spooky = sum(m for gid, m in D["per"].items() if any(w in txt(gid) for w in PET_SPOOKY))
         split, fav_all = {}, 0
-        for spid, mins in segs:
+        for n_seg, (spid, mins) in enumerate(segs):
             f = (mins / D["min"]) if D["min"] else (1.0 if spid == pid else 0)
             sp = PET_SPECIES.get(sp_of.get(spid), {})
             fav = f * sum(m for gid, m in D["per"].items() if any(w in txt(gid) for w in sp.get("match", ())))
             fav_all += fav
             pp = {"play": int(base * f), "rested": int(min(30, 0.5 * base) * f) if rested else 0, "fav": int(0.25 * min(fav, base * f))}
-            if spid == pid:
+            if n_seg == len(segs) - 1:   # Tages-Boni nur einmal, auch wenn derselbe Begleiter nach Hin- und Zurückwechseln zweimal vorkommt
                 pp.update({"new": 100 * started, "done": 500 * E.get("done", 0) + 800 * E.get("full", 0),
                            "ach": min(250, 10 * E.get("ach", 0)), "evening": 200 * E.get("evening", 0)})
             x = split.setdefault(spid, {"xp": 0, "min": 0, "parts": {}})
@@ -3104,7 +3105,8 @@ def pet_state(cfg, force=False):
         boss_mem_new[bkey] = [hp, win_day if won else None]
         rec = {"kind": kind, "id": b[0], "name": b[1], "icon": b[2], "weak": b[3], "hp": hp, "dmg": dmg, "won": won,
                "from": dl[0] if dl else key.isoformat(), "to": end.isoformat(), "live": live, "ends": ends.isoformat(),
-               "season": b[0] in ("kuerbis", "yeti", "amor", "osterhase", "sonnenwurm"), "win_day": win_day if won else None}
+               "season": b[0] in ("kuerbis", "yeti", "amor", "osterhase", "sonnenwurm"), "win_day": win_day if won else None,
+               "proof": bool(won and hp >= 200 and dmg_upto([x for x in dl if x <= win_day]) >= hp)}   # Sieg durch echte Spielzeit bis zum Siegtag gedeckt
         if live:
             current[kind] = rec
         if won:
