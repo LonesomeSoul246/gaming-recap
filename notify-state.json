@@ -11,6 +11,7 @@
   "markofthedeep",
   "monumentvalley3",
   "mytimeatsandrock",
+  "payday3",
   "plateup",
   "seaofstarssunsetedition",
   "skullandbonesdeluxeedition",
@@ -85,5 +86,7 @@
   "753640": 50,
   "983870": 30
  },
- "status": []
+ "status": [
+  "Steam: HTTP Error 429: Too Many Requests"
+ ]
 }
