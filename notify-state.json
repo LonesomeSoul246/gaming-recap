@@ -20,7 +20,7 @@
   "unbeatable"
  ],
  "init": true,
- "last_day": "2027-01-01",
+ "last_day": "2027-01-02",
  "sale_seen": {
   "1030300": 25,
   "1044720": 50,
@@ -86,7 +86,5 @@
   "753640": 50,
   "983870": 30
  },
- "status": [
-  "Steam: HTTP Error 429: Too Many Requests"
- ]
+ "status": []
 }
